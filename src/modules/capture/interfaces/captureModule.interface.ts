@@ -13,6 +13,8 @@ export interface CaptureSettings {
   sharedBucket: boolean;
   urlTtlSeconds: number;
   maxImageBytes: number;
+  /** CAPTURE_PUBLIC_VIEW_FOLDER — the ONE folder exposed by the key-free `/api/captures/view`. Unset = 503. */
+  publicViewFolder?: string;
 }
 
 export interface CaptureModuleDeps {

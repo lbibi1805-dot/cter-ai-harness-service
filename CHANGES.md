@@ -1,3 +1,18 @@
+# Thay đổi: public view ảnh LDB cho cter-capture-client (28/11/2026 — prototype)
+
+> Trạng thái: **chưa commit** · Luồng: `cter-ldb-capture` (Ctrl+M) → upload `/api/captures` → `cter-capture-client` đọc ảnh
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | `GET /api/captures/view` | **Không cần key**. Trả `{ folder, batches }` của đúng 1 folder do `CAPTURE_PUBLIC_VIEW_FOLDER` chỉ định. Giới hạn `limit` 1–100 (mặc định 20) |
+| 2 | `GET /api/captures/view/{index}/{name}` | **Không cần key**. Trả bytes ảnh + `Cache-Control: public, max-age=600`. Folder được suy từ cấu hình, không nhận từ URL → không đọc được folder khác |
+| 3 | `CAPTURE_PUBLIC_VIEW_FOLDER` (mới) | Trống = 2 route trên trả 503 (fail-closed). Giá trị được normalize như folder capture. `CAPTURE_API_KEY` vẫn là công tắc bật toàn module |
+| 4 | `.env.example`, `render.yaml` | Thêm biến mới; Render đặt sẵn `ldb`. Không đưa `CAPTURE_API_KEY` vào bundle Vite của client |
+
+**Kiểm thử:** `tests/unit/modules/capture/capture.routes.test.ts` thêm 1 test (public view key-free/giới hạn folder/fail-closed) + mở rộng test 503.
+
+---
+
 # Thay đổi: đẩy ảnh Capture mới sang Starlinguide (15/11/2026)
 
 > Trạng thái: **chưa commit** (branch `feature/bach-starlinguide-push`) · Plan: `planning/planning-15112026-starlinguide-push`

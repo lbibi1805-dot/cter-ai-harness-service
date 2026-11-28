@@ -88,6 +88,9 @@ services:
         sync: false
       - key: CAPTURE_R2_SECRET_ACCESS_KEY
         sync: false
+      # Public key-free read of exactly this folder (cter-ldb-capture → cter-capture-client). Unset = 503.
+      - key: CAPTURE_PUBLIC_VIEW_FOLDER
+        value: ldb
       # ── Starlinguide push (planning-15112026-starlinguide-push): NEW capture uploads → Starlinguide Partner API. ──
       # Unset base URL = off. Set it without the secret or the emails = the service refuses to start.
       - key: STARLINGUIDE_API_BASE_URL   # prod URL sent by Starlinguide (UAT: https://api.solve.vn/starlinguide-uat)

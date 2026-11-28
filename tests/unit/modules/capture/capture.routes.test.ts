@@ -18,7 +18,7 @@ let router: Router;
 let clock: number;
 
 function settings(overrides: Partial<CaptureSettings> = {}): CaptureSettings {
-  return { apiKey: API_KEY, storage: { r2: null, localDir: dir }, sharedBucket: false, urlTtlSeconds: 600, maxImageBytes: 1024, ...overrides };
+  return { apiKey: API_KEY, publicViewFolder: 'ldb', storage: { r2: null, localDir: dir }, sharedBucket: false, urlTtlSeconds: 600, maxImageBytes: 1024, ...overrides };
 }
 
 function build(overrides: Partial<CaptureSettings> = {}) {
@@ -77,6 +77,29 @@ describe('capture routes', () => {
     expect((await call('POST', '/api/captures/batches', { body: { folder: 'bach' } })).status).toBe(503);
     expect((await call('POST', '/api/captures/batches/bach/1/images', { body: JPEG, contentType: 'image/jpeg' })).status).toBe(503);
     expect((await call('DELETE', '/api/captures/batches/bach/1', { key: ADMIN })).status).toBe(503);
+    expect((await call('GET', '/api/captures/view')).status).toBe(503);
+    expect((await call('GET', '/api/captures/view/1/x.png')).status).toBe(503);
+  });
+
+  it('public view is key-free, pinned to one folder, and fail-closed when unconfigured', async () => {
+    await call('POST', '/api/captures/batches/ldb/1/images', { body: PNG, contentType: 'image/png' });
+    await call('POST', '/api/captures/batches/bach/2/images', { body: JPEG, contentType: 'image/jpeg' });
+
+    const view = await call('GET', '/api/captures/view');
+    expect(view.status).toBe(200);
+    expect(view.json.folder).toBe('ldb');
+    expect(view.json.batches.map((b: { id: string }) => b.id)).toEqual(['ldb/1']);
+    const name = view.json.batches[0].images[0].name as string;
+
+    const file = await call('GET', `/api/captures/view/1/${name}`);
+    expect(file.status).toBe(200);
+    expect(file.raw.equals(PNG)).toBe(true);
+    expect(String(file.headers['Cache-Control'])).toMatch(/^public/);
+    expect((await call('GET', '/api/captures/view/2/nope.png')).status).toBe(404);
+
+    build({ publicViewFolder: undefined });
+    expect((await call('GET', '/api/captures/view')).status).toBe(503);
+    expect((await call('GET', `/api/captures/view/1/${name}`)).status).toBe(503);
   });
 
   it('upload → list → download → incremental since → delete', async () => {

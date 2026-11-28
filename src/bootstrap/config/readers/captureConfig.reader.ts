@@ -2,10 +2,11 @@ import {
   DEFAULT_CAPTURE_MAX_IMAGE_MB,
   DEFAULT_CAPTURE_STORAGE_DIR,
   DEFAULT_CAPTURE_URL_TTL_SECONDS,
+  normalizeFolder,
   type CaptureSettings,
 } from '../../../modules/capture';
 import { readInt, readOptionalString, readString } from '../../../shared/config/env';
-import { ConfigurationError } from '../../../shared/errors';
+import { ConfigurationError, errorMessage } from '../../../shared/errors';
 import type { ObjectStorageSettings } from '../../../shared/storage';
 
 const BYTES_PER_MB = 1024 * 1024;
@@ -44,8 +45,19 @@ export function readCaptureConfig(mainStorage: ObjectStorageSettings): CaptureSe
   } else {
     storage = { r2: mainStorage.r2, localDir };
   }
+  // Public, key-free read is a deliberate opt-in for one folder only (LDB prototype). Unset = route 503.
+  const publicViewRaw = readOptionalString('CAPTURE_PUBLIC_VIEW_FOLDER');
+  let publicViewFolder: string | undefined;
+  if (publicViewRaw) {
+    try {
+      publicViewFolder = normalizeFolder(publicViewRaw);
+    } catch (err) {
+      throw new ConfigurationError(`CAPTURE_PUBLIC_VIEW_FOLDER: ${errorMessage(err)}`);
+    }
+  }
   return {
     apiKey: readOptionalString('CAPTURE_API_KEY'),
+    publicViewFolder,
     storage,
     sharedBucket: !bucket && !!mainStorage.r2,
     urlTtlSeconds: inRange('CAPTURE_URL_TTL_SECONDS', readInt('CAPTURE_URL_TTL_SECONDS', DEFAULT_CAPTURE_URL_TTL_SECONDS), 60, MAX_URL_TTL_SECONDS),

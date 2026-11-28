@@ -5,7 +5,7 @@ import type { RouteContext } from '../../../shared/http/interfaces/router.interf
 import { sendError, sendJson } from '../../../shared/http/response';
 import type { CaptureService } from '../application/capture.service';
 import { normalizeFolder, parseBatchIndex } from '../domain';
-import { CAPTURE_DEFAULT_LIST_LIMIT, CAPTURE_JSON_BODY_LIMIT, CAPTURE_MAX_LIST_LIMIT, CAPTURE_PRIVATE_CACHE } from './constants/capture.constants';
+import { CAPTURE_DEFAULT_LIST_LIMIT, CAPTURE_JSON_BODY_LIMIT, CAPTURE_MAX_LIST_LIMIT, CAPTURE_PRIVATE_CACHE, CAPTURE_PUBLIC_CACHE } from './constants/capture.constants';
 import { CaptureApiPath } from './enums/capture.enums';
 import { hasCaptureAccess, hasImageDeleteToken, imageDeleteToken, presentedDeleteToken, presentedKey } from './helpers/captureAuth.helper';
 import type { CaptureKeys } from './interfaces/captureKeys.interface';
@@ -33,6 +33,7 @@ const imageId = (folder: string, index: string, name: string) => `${normalizeFol
 /**
  * `/api/captures*` (the phone UI is the separate `cter-capture-client` web app; planning-13112026-photo-capture/04).
  * Upload routes are public (no key). Read and delete routes need CAPTURE_API_KEY or ADMIN_TOKEN (fail-closed).
+ * The opt-in `/api/captures/view` is also public, but pinned to CAPTURE_PUBLIC_VIEW_FOLDER.
  * Without CAPTURE_API_KEY the whole module is disabled (503), uploads included.
  */
 export class CaptureController {
@@ -40,6 +41,7 @@ export class CaptureController {
     private readonly captures: CaptureService | null,
     private readonly keys: CaptureKeys,
     private readonly maxImageBytes: number,
+    private readonly publicViewFolder?: string,
   ) {}
 
   /** `GET /api/captures?folder=&since=&limit=` */
@@ -127,10 +129,38 @@ export class CaptureController {
     ctx.res.end(body);
   };
 
+  /**
+   * `GET /api/captures/view` — key-free list of the one folder named by CAPTURE_PUBLIC_VIEW_FOLDER
+   * (prototype: LDB screenshots → cter-capture-client). No key, no delete token, no other folder.
+   */
+  publicViewList = async (ctx: RouteContext): Promise<void> => {
+    const service = this.enabled();
+    const folder = this.requirePublicFolder();
+    const limit = Math.min(Math.max(parseInt(ctx.query.limit ?? '', 10) || CAPTURE_DEFAULT_LIST_LIMIT, 1), CAPTURE_MAX_LIST_LIMIT);
+    const list = await service.list({ folder, limit });
+    sendJson(ctx.res, HttpStatus.OK, { folder, batches: list.batches });
+  };
+
+  /** `GET /api/captures/view/{index}/{name}` — key-free bytes of one image in that folder. */
+  publicViewFile = async (ctx: RouteContext): Promise<void> => {
+    const service = this.enabled();
+    const folder = this.requirePublicFolder();
+    const [index, name] = splitPath(ctx.params.path, 2);
+    const { body, mimeType } = await service.readImage(folder, index, name);
+    ctx.res.writeHead(HttpStatus.OK, { [HttpHeader.CONTENT_TYPE]: mimeType, [HttpHeader.CACHE_CONTROL]: CAPTURE_PUBLIC_CACHE });
+    ctx.res.end(body);
+  };
+
   /** The service, or 503 when CAPTURE_API_KEY is not set (public upload routes only need this). */
   private enabled(): CaptureService {
     if (!this.captures) throw new ServiceDisabledError('Capture API disabled: set CAPTURE_API_KEY on the server');
     return this.captures;
+  }
+
+  /** Public view is opt-in and pinned to a single folder; presenting a key never widens it. */
+  private requirePublicFolder(): string {
+    if (!this.publicViewFolder) throw new ServiceDisabledError('Public capture view disabled: set CAPTURE_PUBLIC_VIEW_FOLDER on the server');
+    return this.publicViewFolder;
   }
 
   /** The service when the read key is right; otherwise answers 401/503 and returns null. */

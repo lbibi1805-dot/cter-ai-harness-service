@@ -24,7 +24,12 @@ export function createCaptureModule(settings: CaptureSettings, deps: CaptureModu
   } else {
     logger.info('[capture] CAPTURE_API_KEY not set — /api/captures disabled');
   }
-  const controller = new CaptureController(service, { apiKey: settings.apiKey, adminToken: deps.adminToken }, settings.maxImageBytes);
+  const controller = new CaptureController(
+    service,
+    { apiKey: settings.apiKey, adminToken: deps.adminToken },
+    settings.maxImageBytes,
+    settings.publicViewFolder,
+  );
   return { service, router: new Router(createCaptureRoutes(controller), undefined) };
 }
 
