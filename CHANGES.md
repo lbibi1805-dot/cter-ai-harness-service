@@ -1,3 +1,19 @@
+# Thay đổi: nút chụp từ client qua hàng đợi trigger (28/11/2026 — prototype)
+
+> Trạng thái: **chưa commit** · Luồng: `cter-capture-client` (nút) → `POST /api/captures/trigger` → `cter-ldb-capture` poll `GET /api/captures/trigger/pending` → chụp + upload → client đọc `/api/captures/view`. `Ctrl+M` vẫn là fallback.
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | `src/modules/capture/application/captureTriggerQueue.ts` | Hàng đợi RAM 1 lệnh: TTL mặc định 30 s, tối đa 1 lệnh / 3 s, `consume()` nguyên tử để không chụp trùng. Mất lệnh khi Render restart → client bấm lại |
+| 2 | `POST /api/captures/trigger` | Public (không key). `202` lệnh mới / `200` nếu còn lệnh đang chờ / `429` + `Retry-After` khi bấm liên tục. Folder/index **do server pin**, mọi giá trị client gửi bị bỏ qua |
+| 3 | `GET /api/captures/trigger/pending` | Tool poll; trả `{ pending: false }` hoặc `{ pending: true, command }` kèm `Cache-Control: no-store`. GET là consume |
+| 4 | `CAPTURE_TRIGGER_ENABLED`, `CAPTURE_TRIGGER_FOLDER`, `CAPTURE_TRIGGER_BATCH_INDEX`, `CAPTURE_TRIGGER_TTL_SECONDS`, `CAPTURE_TRIGGER_MIN_INTERVAL_MS` | Mặc định **tắt** → cả 2 route trả 503. Cần `CAPTURE_API_KEY` (upload phải bật). `1`/`true` đều được nhận |
+| 5 | `.env.example`, `render.yaml` | Thêm biến mới; `CAPTURE_PUBLIC_VIEW_FOLDER=ldb` giữ nguyên. Không đưa secret vào bundle Vite của client |
+
+**Kiểm thử:** `tests/unit/modules/capture/capture.routes.test.ts` thêm 5 test (opt-in/503, consume 1 lần, pin folder/index, rate limit, TTL) + mở rộng test 503.
+
+---
+
 # Thay đổi: public view ảnh LDB cho cter-capture-client (28/11/2026 — prototype)
 
 > Trạng thái: **chưa commit** · Luồng: `cter-ldb-capture` (Ctrl+M) → upload `/api/captures` → `cter-capture-client` đọc ảnh

@@ -4,6 +4,7 @@ import { HttpHeader, HttpStatus } from '../../../shared/http/enums/http.enums';
 import type { RouteContext } from '../../../shared/http/interfaces/router.interface';
 import { sendError, sendJson } from '../../../shared/http/response';
 import type { CaptureService } from '../application/capture.service';
+import type { CaptureTriggerQueue } from '../application/captureTriggerQueue';
 import { normalizeFolder, parseBatchIndex } from '../domain';
 import { CAPTURE_DEFAULT_LIST_LIMIT, CAPTURE_JSON_BODY_LIMIT, CAPTURE_MAX_LIST_LIMIT, CAPTURE_PRIVATE_CACHE, CAPTURE_PUBLIC_CACHE } from './constants/capture.constants';
 import { CaptureApiPath } from './enums/capture.enums';
@@ -42,6 +43,7 @@ export class CaptureController {
     private readonly keys: CaptureKeys,
     private readonly maxImageBytes: number,
     private readonly publicViewFolder?: string,
+    private readonly trigger: CaptureTriggerQueue | null = null,
   ) {}
 
   /** `GET /api/captures?folder=&since=&limit=` */
@@ -151,6 +153,38 @@ export class CaptureController {
     ctx.res.end(body);
   };
 
+  /**
+   * `POST /api/captures/trigger` — public button → one pending capture command.
+   * Folder/index are pinned by server config; any values in the body are ignored.
+   * 429 backs off repeated taps (one command per CAPTURE_TRIGGER_MIN_INTERVAL_MS).
+   */
+  requestCapture = async (ctx: RouteContext): Promise<void> => {
+    const queue = this.requireTrigger();
+    const result = queue.request();
+    if (!result.accepted) {
+      ctx.res.setHeader('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      sendError(ctx.res, HttpStatus.TOO_MANY_REQUESTS, `Quá nhiều lệnh chụp. Thử lại sau ${Math.ceil(result.retryAfterMs / 1000)} giây.`);
+      return;
+    }
+    const command = result.command!;
+    sendJson(ctx.res, result.alreadyQueued ? HttpStatus.OK : HttpStatus.ACCEPTED, {
+      accepted: true,
+      alreadyQueued: result.alreadyQueued,
+      id: command.id,
+      folder: command.folder,
+      index: command.index,
+      expiresAt: command.expiresAt,
+    });
+  };
+
+  /** `GET /api/captures/trigger/pending` — the tool's poll; consuming is atomic. */
+  pendingCapture = async (ctx: RouteContext): Promise<void> => {
+    const queue = this.requireTrigger();
+    ctx.res.setHeader(HttpHeader.CACHE_CONTROL, 'no-store');
+    const command = queue.consume();
+    sendJson(ctx.res, HttpStatus.OK, command ? { pending: true, command } : { pending: false });
+  };
+
   /** The service, or 503 when CAPTURE_API_KEY is not set (public upload routes only need this). */
   private enabled(): CaptureService {
     if (!this.captures) throw new ServiceDisabledError('Capture API disabled: set CAPTURE_API_KEY on the server');
@@ -161,6 +195,12 @@ export class CaptureController {
   private requirePublicFolder(): string {
     if (!this.publicViewFolder) throw new ServiceDisabledError('Public capture view disabled: set CAPTURE_PUBLIC_VIEW_FOLDER on the server');
     return this.publicViewFolder;
+  }
+
+  /** Trigger relay is opt-in and needs an enabled capture module (uploads depend on it). */
+  private requireTrigger(): CaptureTriggerQueue {
+    if (!this.trigger) throw new ServiceDisabledError('Capture trigger disabled: set CAPTURE_TRIGGER_ENABLED=true (and CAPTURE_API_KEY) on the server');
+    return this.trigger;
   }
 
   /** The service when the read key is right; otherwise answers 401/503 and returns null. */

@@ -2,6 +2,7 @@ import type { Router } from '../../../shared/http/router';
 import type { ObjectStorage, ObjectStorageSettings } from '../../../shared/storage';
 import type { CaptureService } from '../application/capture.service';
 import type { CaptureImageSink } from '../application/interfaces/captureImageSink.interface';
+import type { CaptureTriggerSettings } from '../application/captureTriggerQueue';
 
 /** CAPTURE_* settings (planning-13112026-photo-capture). */
 export interface CaptureSettings {
@@ -15,6 +16,8 @@ export interface CaptureSettings {
   maxImageBytes: number;
   /** CAPTURE_PUBLIC_VIEW_FOLDER — the ONE folder exposed by the key-free `/api/captures/view`. Unset = 503. */
   publicViewFolder?: string;
+  /** CAPTURE_TRIGGER_* — opt-in button → tool relay. Unset/disabled = both trigger routes 503. */
+  trigger?: CaptureTriggerSettings;
 }
 
 export interface CaptureModuleDeps {

@@ -18,6 +18,15 @@ function inRange(name: string, value: number, min: number, max: number): number 
   return value;
 }
 
+/** 1/0 and true/false both accepted (the tool's env uses 1/0 too). */
+function readFlag(name: string, fallback: boolean): boolean {
+  const raw = readOptionalString(name)?.toLowerCase();
+  if (raw === undefined) return fallback;
+  if (raw === '1' || raw === 'true') return true;
+  if (raw === '0' || raw === 'false') return false;
+  throw new ConfigurationError(`${name} must be 1/0 or true/false, got "${raw}"`);
+}
+
 /**
  * Photo capture (planning-13112026-photo-capture). Storage, first match wins:
  * 1. CAPTURE_R2_BUCKET → own bucket; credentials CAPTURE_R2_* or, when unset, the main R2_* ones.
@@ -55,9 +64,28 @@ export function readCaptureConfig(mainStorage: ObjectStorageSettings): CaptureSe
       throw new ConfigurationError(`CAPTURE_PUBLIC_VIEW_FOLDER: ${errorMessage(err)}`);
     }
   }
+  // Button → tool relay: off by default so both trigger routes answer 503 until explicitly enabled.
+  const triggerEnabled = readFlag('CAPTURE_TRIGGER_ENABLED', false);
+  const triggerFolderRaw = readString('CAPTURE_TRIGGER_FOLDER', publicViewFolder ?? 'ldb');
+  let triggerFolder: string;
+  try {
+    triggerFolder = normalizeFolder(triggerFolderRaw);
+  } catch (err) {
+    throw new ConfigurationError(`CAPTURE_TRIGGER_FOLDER: ${errorMessage(err)}`);
+  }
+
   return {
     apiKey: readOptionalString('CAPTURE_API_KEY'),
     publicViewFolder,
+    ...(triggerEnabled ? {
+      trigger: {
+        enabled: true,
+        folder: triggerFolder,
+        index: inRange('CAPTURE_TRIGGER_BATCH_INDEX', readInt('CAPTURE_TRIGGER_BATCH_INDEX', 1), 1, 9999),
+        ttlMs: inRange('CAPTURE_TRIGGER_TTL_SECONDS', readInt('CAPTURE_TRIGGER_TTL_SECONDS', 30), 5, 300) * 1000,
+        minIntervalMs: inRange('CAPTURE_TRIGGER_MIN_INTERVAL_MS', readInt('CAPTURE_TRIGGER_MIN_INTERVAL_MS', 3_000), 0, 60_000),
+      },
+    } : {}),
     storage,
     sharedBucket: !bucket && !!mainStorage.r2,
     urlTtlSeconds: inRange('CAPTURE_URL_TTL_SECONDS', readInt('CAPTURE_URL_TTL_SECONDS', DEFAULT_CAPTURE_URL_TTL_SECONDS), 60, MAX_URL_TTL_SECONDS),

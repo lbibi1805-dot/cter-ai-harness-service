@@ -18,7 +18,12 @@ let router: Router;
 let clock: number;
 
 function settings(overrides: Partial<CaptureSettings> = {}): CaptureSettings {
-  return { apiKey: API_KEY, publicViewFolder: 'ldb', storage: { r2: null, localDir: dir }, sharedBucket: false, urlTtlSeconds: 600, maxImageBytes: 1024, ...overrides };
+  return {
+    apiKey: API_KEY, publicViewFolder: 'ldb', storage: { r2: null, localDir: dir }, sharedBucket: false,
+    urlTtlSeconds: 600, maxImageBytes: 1024,
+    trigger: { enabled: true, folder: 'ldb', index: 1, ttlMs: 30_000, minIntervalMs: 3_000 },
+    ...overrides,
+  };
 }
 
 function build(overrides: Partial<CaptureSettings> = {}) {
@@ -33,7 +38,8 @@ async function call(method: string, url: string, opts: { key?: string; body?: Bu
   let raw: Buffer = Buffer.alloc(0);
   const res = {
     headersSent: false,
-    writeHead: (code: number, h?: Record<string, string>) => { status = code; headers = h ?? {}; },
+    setHeader: (name: string, value: string | number) => { headers[name] = String(value); },
+    writeHead: (code: number, h?: Record<string, string>) => { status = code; headers = { ...headers, ...(h ?? {}) }; },
     end: (chunk?: string | Buffer) => { raw = chunk === undefined ? Buffer.alloc(0) : Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk); },
   } as unknown as ServerResponse;
   const body = opts.body === undefined ? [] : [Buffer.isBuffer(opts.body) ? opts.body : Buffer.from(JSON.stringify(opts.body))];
@@ -79,6 +85,8 @@ describe('capture routes', () => {
     expect((await call('DELETE', '/api/captures/batches/bach/1', { key: ADMIN })).status).toBe(503);
     expect((await call('GET', '/api/captures/view')).status).toBe(503);
     expect((await call('GET', '/api/captures/view/1/x.png')).status).toBe(503);
+    expect((await call('POST', '/api/captures/trigger')).status).toBe(503);
+    expect((await call('GET', '/api/captures/trigger/pending')).status).toBe(503);
   });
 
   it('public view is key-free, pinned to one folder, and fail-closed when unconfigured', async () => {
@@ -100,6 +108,56 @@ describe('capture routes', () => {
     build({ publicViewFolder: undefined });
     expect((await call('GET', '/api/captures/view')).status).toBe(503);
     expect((await call('GET', `/api/captures/view/1/${name}`)).status).toBe(503);
+  });
+
+  it('trigger relay is opt-in: both routes 503 when disabled or when the module is off', async () => {
+    expect((await call('POST', '/api/captures/trigger')).status).toBe(202);
+    build({ trigger: undefined });
+    expect((await call('POST', '/api/captures/trigger')).status).toBe(503);
+    expect((await call('GET', '/api/captures/trigger/pending')).status).toBe(503);
+    build({ apiKey: undefined });
+    expect((await call('POST', '/api/captures/trigger')).status).toBe(503);
+    expect((await call('GET', '/api/captures/trigger/pending')).status).toBe(503);
+  });
+
+  it('trigger is public, pins folder/index from config, and is consumed exactly once', async () => {
+    const posted = await call('POST', '/api/captures/trigger', { body: { folder: 'evil', index: 99 } });
+    expect(posted.status).toBe(202);
+    expect(posted.json).toMatchObject({ accepted: true, alreadyQueued: false, folder: 'ldb', index: 1 });
+    expect(typeof posted.json.id).toBe('string');
+
+    const first = await call('GET', '/api/captures/trigger/pending');
+    expect(first.status).toBe(200);
+    expect(first.json).toMatchObject({ pending: true, command: { id: posted.json.id, folder: 'ldb', index: 1 } });
+    expect(String(first.headers['Cache-Control'])).toBe('no-store');
+
+    const second = await call('GET', '/api/captures/trigger/pending');
+    expect(second.json).toEqual({ pending: false });
+  });
+
+  it('trigger rate-limits rapid taps and expires an unconsumed command (TTL)', async () => {
+    const first = await call('POST', '/api/captures/trigger');
+    expect(first.status).toBe(202);
+    const rapid = await call('POST', '/api/captures/trigger');
+    expect(rapid.status).toBe(429);
+    expect(Number(rapid.headers['Retry-After'])).toBeGreaterThan(0);
+
+    clock += 3_000;
+    const retried = await call('POST', '/api/captures/trigger');
+    expect(retried.status).toBe(200);
+    expect(retried.json).toMatchObject({ alreadyQueued: true, id: first.json.id });
+    clock += 31_000;
+    expect((await call('GET', '/api/captures/trigger/pending')).json).toEqual({ pending: false });
+  });
+
+  it('a repeated tap before the tool polls returns the same live command', async () => {
+    build({ trigger: { enabled: true, folder: 'ldb', index: 7, ttlMs: 30_000, minIntervalMs: 0 } });
+    const first = await call('POST', '/api/captures/trigger');
+    const again = await call('POST', '/api/captures/trigger');
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ accepted: true, alreadyQueued: true, id: first.json.id, index: 7 });
+    expect((await call('GET', '/api/captures/trigger/pending')).json.command.id).toBe(first.json.id);
+    expect((await call('GET', '/api/captures/trigger/pending')).json).toEqual({ pending: false });
   });
 
   it('upload → list → download → incremental since → delete', async () => {

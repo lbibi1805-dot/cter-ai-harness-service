@@ -2,12 +2,15 @@ import { Router } from '../../shared/http/router';
 import { logger } from '../../shared/logging/logger';
 import { createObjectStorage } from '../../shared/storage';
 import { CaptureService } from './application/capture.service';
+import { CaptureTriggerQueue } from './application/captureTriggerQueue';
 import { CAPTURE_MAX_IMAGES_PER_BATCH } from './domain';
 import { CaptureController } from './presentation/capture.controller';
 import { createCaptureRoutes } from './presentation/capture.routes';
 import type { CaptureSettings, CaptureModuleDeps, CaptureModule } from './interfaces/captureModule.interface';
 
 export type { CaptureSettings, CaptureModuleDeps, CaptureModule } from './interfaces/captureModule.interface';
+export { CaptureTriggerQueue } from './application/captureTriggerQueue';
+export type { CaptureTriggerCommand, CaptureTriggerSettings } from './application/captureTriggerQueue';
 
 /** Photo capture API `/api/captures` (public upload, read key for receivers, no database); the phone UI is `cter-capture-client`. */
 export function createCaptureModule(settings: CaptureSettings, deps: CaptureModuleDeps = {}): CaptureModule {
@@ -24,11 +27,16 @@ export function createCaptureModule(settings: CaptureSettings, deps: CaptureModu
   } else {
     logger.info('[capture] CAPTURE_API_KEY not set — /api/captures disabled');
   }
+  const trigger = settings.trigger?.enabled && service
+    ? new CaptureTriggerQueue(settings.trigger, deps.now ?? Date.now)
+    : null;
+  if (settings.trigger?.enabled && !service) logger.warn('[capture] CAPTURE_TRIGGER_ENABLED is set but CAPTURE_API_KEY is not: trigger disabled');
   const controller = new CaptureController(
     service,
     { apiKey: settings.apiKey, adminToken: deps.adminToken },
     settings.maxImageBytes,
     settings.publicViewFolder,
+    trigger,
   );
   return { service, router: new Router(createCaptureRoutes(controller), undefined) };
 }

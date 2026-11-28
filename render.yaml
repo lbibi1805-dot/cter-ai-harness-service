@@ -91,6 +91,17 @@ services:
       # Public key-free read of exactly this folder (cter-ldb-capture → cter-capture-client). Unset = 503.
       - key: CAPTURE_PUBLIC_VIEW_FOLDER
         value: ldb
+      # Nút chụp trên cter-capture-client → relay; public + rate-limit (no secret in the Vite bundle).
+      - key: CAPTURE_TRIGGER_ENABLED
+        value: "1"
+      - key: CAPTURE_TRIGGER_FOLDER       # phải khớp CTER_LDB_CAPTURE_FOLDER trên máy chụp
+        value: ldb
+      - key: CAPTURE_TRIGGER_BATCH_INDEX  # phải khớp CTER_LDB_CAPTURE_BATCH_INDEX trên máy chụp
+        value: 1
+      - key: CAPTURE_TRIGGER_TTL_SECONDS
+        value: 30
+      - key: CAPTURE_TRIGGER_MIN_INTERVAL_MS
+        value: 3000
       # ── Starlinguide push (planning-15112026-starlinguide-push): NEW capture uploads → Starlinguide Partner API. ──
       # Unset base URL = off. Set it without the secret or the emails = the service refuses to start.
       - key: STARLINGUIDE_API_BASE_URL   # prod URL sent by Starlinguide (UAT: https://api.solve.vn/starlinguide-uat)

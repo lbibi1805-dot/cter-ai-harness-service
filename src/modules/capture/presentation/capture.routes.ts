@@ -17,6 +17,8 @@ export function createCaptureRoutes(controller: CaptureController): Route[] {
   return [
     { method: HttpMethod.GET, match: exactPath(CaptureApiPath.PUBLIC_VIEW), handler: controller.publicViewList },
     { method: HttpMethod.GET, match: wildcardPath(CaptureApiPath.PUBLIC_VIEW_PREFIX), handler: controller.publicViewFile },
+    { method: HttpMethod.POST, match: exactPath(CaptureApiPath.TRIGGER), handler: controller.requestCapture },
+    { method: HttpMethod.GET, match: exactPath(CaptureApiPath.TRIGGER_PENDING), handler: controller.pendingCapture },
     { method: HttpMethod.GET, match: exactPath(CaptureApiPath.LIST), handler: controller.list },
     { method: HttpMethod.GET, match: exactPath(CaptureApiPath.FOLDERS), handler: controller.folders },
     { method: HttpMethod.POST, match: exactPath(CaptureApiPath.BATCHES), handler: controller.createBatch },
