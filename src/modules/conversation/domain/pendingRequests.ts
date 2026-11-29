@@ -57,6 +57,7 @@ export function findPendingRequests(messages: ConversationMessage[]): PendingCon
         valid: parsed.valid,
         invalidReason: parsed.error,
         mode: parsed.mode,
+        ...(parsed.task ? { task: parsed.task } : {}),
       };
     });
 }

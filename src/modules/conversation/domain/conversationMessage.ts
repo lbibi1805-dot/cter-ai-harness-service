@@ -45,6 +45,7 @@ export function parseRequest(body: string | undefined): ParsedConversationReques
   const rawProvider = (headers[ProtocolHeader.PROVIDER] ?? '').toLowerCase();
   const model = headers[ProtocolHeader.MODEL] || undefined;
   const mode = (headers[ProtocolHeader.MODE] ?? '').toLowerCase() === AnswerMode.AGENT ? AnswerMode.AGENT : AnswerMode.SINGLE_SHOT;
+  const task = headers[ProtocolHeader.TASK]?.trim().toLowerCase() || undefined;
   if (!rawProvider) return { provider: rawProvider, model, question, valid: false, error: 'Missing provider header', mode };
 
   const provider = parseAIProvider(rawProvider);
@@ -54,7 +55,7 @@ export function parseRequest(body: string | undefined): ParsedConversationReques
       error: `Provider "${rawProvider}" is not servable by the backend (supported: ${AI_PROVIDERS.join(', ')})`,
     };
   }
-  return { provider, model, question, valid: true, mode };
+  return { provider, model, question, valid: true, mode, ...(task ? { task } : {}) };
 }
 
 export function buildReply(reply: ConversationReply): string {

@@ -1,0 +1,972 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:dr3d="urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0" xmlns:math="http://www.w3.org/1998/Math/MathML" xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" xmlns:ooo="http://openoffice.org/2004/office" xmlns:ooow="http://openoffice.org/2004/writer" xmlns:oooc="http://openoffice.org/2004/calc" xmlns:dom="http://www.w3.org/2001/xml-events" xmlns:xforms="http://www.w3.org/2002/xforms" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:sheet="urn:oasis:names:tc:opendocument:sh33tjs:1.0" xmlns:rpt="http://openoffice.org/2005/report" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:grddl="http://www.w3.org/2003/g/data-view#" xmlns:tableooo="http://openoffice.org/2009/table" xmlns:drawooo="http://openoffice.org/2010/draw" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" xmlns:field="urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0" xmlns:formx="urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:form:1.0" xmlns:css3t="http://www.w3.org/TR/css3-text/" office:version="1.2" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+<office:meta><meta:generator>SheetJS 0.20.3</meta:generator></office:meta>
+ <office:automatic-styles>
+  <style:style style:name="ta1" style:family="table" style:master-page-name="mp1">
+   <style:table-properties table:display="true" style:writing-mode="lr-tb"/>
+  </style:style>
+  <number:date-style style:name="N37" number:automatic-order="true">
+   <number:month number:style="long"/>
+   <number:text>/</number:text>
+   <number:day number:style="long"/>
+   <number:text>/</number:text>
+   <number:year/>
+  </number:date-style>
+  <style:style style:name="ce1" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N37"/>
+ </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="DonHang" table:style-name="ta1">
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>Đơn hàng năm 2026</text:p></table:table-cell>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>ma_don</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>ngay_dat</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>ma_kh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>tinh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>ma_sp</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>so_luong</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>don_gia</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>thanh_tien</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>trang_thai</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>ghi_chu</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>27/03/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH018</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F3]*[.G3]" office:value-type="float" office:value="178000"><text:p>178000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0002</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>09/03/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH007</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F4]*[.G4]" office:value-type="float" office:value="1377000"><text:p>1377000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0003</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>03/04/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH003</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F5]*[.G5]" office:value-type="float" office:value="2295000"><text:p>2295000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Gọi trước khi giao</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0004</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>28/08/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH007</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Ha Noi</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F6]*[.G6]" office:value-type="float" office:value="12450000"><text:p>12450000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0005</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>08/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH018</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F7]*[.G7]" office:value-type="float" office:value="7160000"><text:p>7160000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0006</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>17/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH009</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>hà nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F8]*[.G8]" office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0007</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>11/02/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH013</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F9]*[.G9]" office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0008</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>13/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH017</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F10]*[.G10]" office:value-type="float" office:value="516000"><text:p>516000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0009</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>22/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH020</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F11]*[.G11]" office:value-type="float" office:value="445000"><text:p>445000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0010</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>09/08/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH013</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F12]*[.G12]" office:value-type="float" office:value="178000"><text:p>178000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Gọi trước khi giao</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0011</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>03/04/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH009</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F13]*[.G13]" office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0012</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>25/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH011</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F14]*[.G14]" office:value-type="float" office:value="918000"><text:p>918000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0013</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>16/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH010</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F15]*[.G15]" office:value-type="float" office:value="5370000"><text:p>5370000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0014</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>06/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH015</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F16]*[.G16]" office:value-type="float" office:value="7470000"><text:p>7470000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0015</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>07/08/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH020</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Ha Noi</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F17]*[.G17]" office:value-type="float" office:value="1377000"><text:p>1377000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0016</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>17/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH012</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F18]*[.G18]" office:value-type="float" office:value="4980000"><text:p>4980000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Gọi trước khi giao</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0017</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>04/02/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F19]*[.G19]" office:value-type="float" office:value="356000"><text:p>356000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0018</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>02/02/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH016</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="500"><text:p>500</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F20]*[.G20]" office:value-type="float" office:value="64500000"><text:p>64500000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0019</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>23/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>hà nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F21]*[.G21]" office:value-type="float" office:value="1377000"><text:p>1377000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0020</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>28/04/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH005</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F22]*[.G22]" office:value-type="float" office:value="178000"><text:p>178000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0021</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>25/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH003</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F23]*[.G23]" office:value-type="float" office:value="445000"><text:p>445000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0022</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>23/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH018</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F24]*[.G24]" office:value-type="float" office:value="8950000"><text:p>8950000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Gọi trước khi giao</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0023</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>12/03/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH006</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F25]*[.G25]" office:value-type="float" office:value="12450000"><text:p>12450000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0024</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>02/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH017</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F26]*[.G26]" office:value-type="float" office:value="5370000"><text:p>5370000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0025</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>12/09/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F27]*[.G27]" office:value-type="float" office:value="7470000"><text:p>7470000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>10/02/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Ha Noi</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F28]*[.G28]" office:value-type="float" office:value="516000"><text:p>516000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0027</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>16/03/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH008</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F29]*[.G29]" office:value-type="float" office:value="267000"><text:p>267000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0028</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>09/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH005</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F30]*[.G30]" office:value-type="float" office:value="4980000"><text:p>4980000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0029</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>23/08/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH002</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F31]*[.G31]" office:value-type="float" office:value="356000"><text:p>356000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Gọi trước khi giao</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0030</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>10/02/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH020</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F32]*[.G32]" office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0031</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>01/03/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH006</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F33]*[.G33]" office:value-type="float" office:value="12450000"><text:p>12450000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0032</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>04/08/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH013</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>hà nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F34]*[.G34]" office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0033</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>18/09/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH006</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F35]*[.G35]" office:value-type="float" office:value="356000"><text:p>356000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0034</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>12/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F36]*[.G36]" office:value-type="float" office:value="12450000"><text:p>12450000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Gọi trước khi giao</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0035</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>21/08/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH014</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F37]*[.G37]" office:value-type="float" office:value="1377000"><text:p>1377000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Gọi trước khi giao</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0036</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>14/09/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH007</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F38]*[.G38]" office:value-type="float" office:value="918000"><text:p>918000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0037</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>05/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH008</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Ha Noi</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F39]*[.G39]" office:value-type="float" office:value="5370000"><text:p>5370000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0038</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>07/04/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH005</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F40]*[.G40]" office:value-type="float" office:value="258000"><text:p>258000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0039</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>08/02/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH007</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F41]*[.G41]" office:value-type="float" office:value="918000"><text:p>918000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0040</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>25/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH004</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F42]*[.G42]" office:value-type="float" office:value="4980000"><text:p>4980000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0041</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>06/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F43]*[.G43]" office:value-type="float" office:value="258000"><text:p>258000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0042</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>02/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH009</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F44]*[.G44]" office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0043</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>18/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH099</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F45]*[.G45]" office:value-type="float" office:value="7160000"><text:p>7160000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0044</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>10/09/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH020</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F46]*[.G46]" office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0045</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>16/08/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH006</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>hà nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F47]*[.G47]" office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0046</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>18/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH008</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F48]*[.G48]" office:value-type="float" office:value="5370000"><text:p>5370000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0047</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>10/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH016</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F49]*[.G49]" office:value-type="float" office:value="356000"><text:p>356000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0048</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>04/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH009</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Ha Noi</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F50]*[.G50]" office:value-type="float" office:value="445000"><text:p>445000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0049</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>28/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH018</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F51]*[.G51]" office:value-type="float" office:value="645000"><text:p>645000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0050</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>07/09/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH016</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F52]*[.G52]" office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0051</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>02/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F53]*[.G53]" office:value-type="float" office:value="918000"><text:p>918000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0052</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>24/04/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH010</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F54]*[.G54]" office:value-type="float" office:value="445000"><text:p>445000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0053</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>26/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH004</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F55]*[.G55]" office:value-type="float" office:value="4980000"><text:p>4980000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0054</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>04/09/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH014</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F56]*[.G56]" office:value-type="float" office:value="356000"><text:p>356000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0055</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>15/10/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH016</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F57]*[.G57]" office:value-type="float" office:value="1377000"><text:p>1377000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0056</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>02/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH010</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F58]*[.G58]" office:value-type="float" office:value="3580000"><text:p>3580000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Khách quen</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0057</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>01/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH014</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F59]*[.G59]" office:value-type="float" office:value="1377000"><text:p>1377000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0058</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>06/06/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>hà nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F60]*[.G60]" office:value-type="float" office:value="9960000"><text:p>9960000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0059</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>18/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH003</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Ha Noi</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F61]*[.G61]" office:value-type="float" office:value="8950000"><text:p>8950000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hủy</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0060</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>18/05/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH020</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F62]*[.G62]" office:value-type="float" office:value="1377000"><text:p>1377000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đang giao</text:p></table:table-cell>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>DH0005</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>08/01/2026</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>KH018</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+          <table:table-cell table:formula="of:=[.F63]*[.G63]" office:value-type="float" office:value="7160000"><text:p>7160000</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đã giao</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Giao giờ hành chính</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>Tổng cộng</text:p></table:table-cell>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="683"><text:p>683</text:p></table:table-cell>
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="254515000"><text:p>254515000</text:p></table:table-cell>
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+      </table:table>
+      <table:table table:name="KhachHang" table:style-name="ta1">
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>ma_kh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>ten_kh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>tinh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>ngay_dang_ky</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>hang</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH001</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vũ Ngọc Hà</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-10-15</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH002</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đỗ Văn Long</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-09-27</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vàng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH003</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Thị Mai</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-11-13</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đồng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH004</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Phạm Thu Dung</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-06-24</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vàng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH005</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đặng Quốc Huy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-08-18</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH006</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Trần Thị Bình</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Cần Thơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-01-18</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vàng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH007</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hoàng Minh Đức</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-07-18</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vàng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH008</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đặng Quốc Huy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-04-27</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH009</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hoàng Minh Đức</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-12-15</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đồng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH010</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đặng Quốc Huy</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-03-25</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH011</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đỗ Văn Long</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-09-26</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH012</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Trần Thị Bình</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-03-01</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đồng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH013</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vũ Ngọc Hà</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đà Nẵng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-04-04</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vàng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH014</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đỗ Văn Long</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hải Phòng</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-08-07</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH015</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Thị Mai</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-08-20</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đồng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH016</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Phạm Thu Dung</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-10-04</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vàng</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH017</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Trần Thị Bình</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-04-10</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH018</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Nguyễn Văn An</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hà Nội</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-12-18</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH019</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Đỗ Văn Long</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-10-15</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bạc</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>KH020</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vũ Ngọc Hà</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Hồ Chí Minh</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>2025-10-15</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Vàng</text:p></table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="SanPham" table:style-name="ta1">
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>ma_sp</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>ten_sp</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>gia</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>SP01</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Bàn phím cơ</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="129000"><text:p>129000</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>SP02</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Chuột không dây</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="89000"><text:p>89000</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>SP03</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Màn hình 24 inch</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2490000"><text:p>2490000</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>SP04</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Tai nghe</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="459000"><text:p>459000</text:p></table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string"><text:p>SP05</text:p></table:table-cell>
+          <table:table-cell office:value-type="string"><text:p>Ổ cứng SSD 1TB</text:p></table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1790000"><text:p>1790000</text:p></table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document>

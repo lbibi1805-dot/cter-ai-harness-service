@@ -9,6 +9,8 @@ export interface PendingConversationRequest {
   valid: boolean;
   invalidReason?: string;
   mode: AnswerMode;
+  /** Raw `task:` header (`inspect | eda | model`). */
+  task?: string;
 }
 
 export interface ConversationSettings {

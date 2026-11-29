@@ -10,6 +10,7 @@ export function createConversationPoller(deps: ConversationModuleDeps): Conversa
     createClient: (account) => new ConversationClient(account.url, account.apiKey),
     ...(deps.deadlineMs !== undefined ? { deadlineMs: deps.deadlineMs } : {}),
     ...(deps.turns ? { turns: deps.turns } : {}),
+    ...(deps.datasets ? { datasets: deps.datasets } : {}),
     ...deps.overrides,
   });
 }

@@ -8,6 +8,7 @@ import type { ChatLimits } from '../presentation/interfaces/chatLimits.interface
 import type { ObjectStorage } from '../../../shared/storage';
 import type { StagedImageService } from '../application/stagedImages.service';
 import type { ImageResizer } from '../application/interfaces/stagedImages.interface';
+import type { DatasetTurns } from '../../dataset';
 
 export interface ChatModuleConfig {
   /** Bearer token for `/api/chat`; unset disables the API (fails closed). */
@@ -34,6 +35,10 @@ export interface ChatModuleDeps {
   now?: () => number;
   /** `trace.prompt` (12/11 02 Bước 6): prompt composition of a path; absent = no prompt trace. */
   promptTrace?: PromptTrace;
+  /** DATASET_ENABLED: datasets in chat turns; absent = as before. */
+  datasets?: DatasetTurns;
+  /** DATASET_MAX_BYTES for `/api/chat/status`. */
+  datasetMaxBytes?: number;
 }
 
 export interface ChatModule {

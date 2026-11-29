@@ -16,6 +16,8 @@ import { createConversationStoreModule } from '../modules/conversation-store';
 import { createContextModule } from '../modules/context';
 import { createRoutingModule } from '../modules/routing';
 import { createCaptureModule, type CaptureService } from '../modules/capture';
+import { DEFAULT_DATASET_LIMITS, createDatasetModule } from '../modules/dataset';
+import { readDatasetConfig } from './config/readers/datasetConfig.reader';
 import { STARLINGUIDE_SHUTDOWN_GRACE_MS, createStarlinguideForwarder, createStarlinguideRouter } from '../modules/starlinguide';
 import { createObjectStorage } from '../shared/storage';
 import { Router } from '../shared/http/router';
@@ -107,6 +109,12 @@ export async function main(): Promise<void> {
       )
     : null;
 
+  // 4b. Tabular datasets (planning-29112026-tabular-ingest-eda): R2 `datasets/`, never Neon / Pinecone. Off by default.
+  const datasets = createDatasetModule(
+    { settings: config.dataset ?? readDatasetConfig(), chatApiToken: config.http.chatApiToken, adminToken: config.http.adminToken },
+    { storage, skills: config.prompts.registry ? (id) => config.prompts.registry!.skill(id)?.body ?? null : null },
+  );
+
   // 5. HTTP APIs for clients (Essay Mode: note 15)
   const essay = buildEssayService(config, { ai, retrieval, ranking, vault, isProviderConfigured });
   const chat = createChatModule(
@@ -117,6 +125,7 @@ export async function main(): Promise<void> {
       ...(essay ? { essay } : {}),
       // Essay Mode: the router's one aux call also returns the essay analysis (note 15 step ①).
       essayAux: ({ imageCount }) => routing.router.essaySession({ imageCount, designCount: 0 }, config.essay.analysisTimeoutMs),
+      ...(datasets.turns ? { datasets: datasets.turns, datasetMaxBytes: config.dataset?.limits.maxBytes ?? DEFAULT_DATASET_LIMITS.maxBytes } : {}),
     },
   );
   const retrievalQueries = new RetrievalQueryService({
@@ -163,7 +172,7 @@ export async function main(): Promise<void> {
       jobs: [
         createFileQaJob(config.canvasFolders, { ...jobDeps, notifier }),
         // Context engineering on Canvas (context v2 — 08): entry stays the Canvas poll, the memory is the server's.
-        createConversationPoller({ ...jobDeps, answers: clientAnswers, ...(canvasTurns ? { turns: canvasTurns } : {}) }),
+        createConversationPoller({ ...jobDeps, answers: clientAnswers, ...(canvasTurns ? { turns: canvasTurns } : {}), ...(datasets.turns ? { datasets: datasets.turns } : {}) }),
       ],
       validateKeys: () => ai.configuredAdapters.validateKeys(),
       beforeTick: () => {
@@ -210,13 +219,17 @@ export async function main(): Promise<void> {
     : null;
 
   // 7. Start: the API first so the host (Render) detects the open port right away
-  const server = new HttpServer(config.http.port, [vault.router, polling.router, chat.router, conversations.router, retrieveRouter, c4.router, ops.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])], config.http.corsOrigins);
+  const server = new HttpServer(config.http.port, [vault.router, polling.router, chat.router, datasets.router, datasets.adminRouter, conversations.router, retrieveRouter, c4.router, ops.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])], config.http.corsOrigins);
   logger.startup(config.accounts.length, config.polling.intervalMs);
   await server.start();
   // Polling starts on boot so a redeploy never leaves it silently stopped; POLL_AUTOSTART=false waits for GET /start.
   if (config.polling.autostart) polling.scheduler.start();
   else logger.info('POLL_AUTOSTART=false — waiting for GET /start');
   ops.heartbeat.start();
+  // DATASET_TTL_DAYS sweep of R2 `datasets/` (object storage only; the heartbeat never touches it).
+  datasets.startRetention();
+  // Monitoring switch state (R2 `datasets/_settings.json`; object storage only, never Neon).
+  void datasets.loadSwitch();
   // Poll cursors live in RAM (Neon must sleep): persist them before the host stops the process.
   for (const signal of SHUTDOWN_SIGNALS) {
     process.once(signal, () => void Promise.allSettled([

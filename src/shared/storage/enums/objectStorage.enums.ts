@@ -10,6 +10,8 @@ export enum ObjectPrefix {
   CONVERSATIONS = 'conversations/',
   /** `captures/{folder}/{index}/{seq}-{id}.{ext}` — photos from the cter-capture-client web app (own bucket when CAPTURE_R2_BUCKET is set). */
   CAPTURES = 'captures/',
+  /** `datasets/{datasetId}/…` — tabular ingest (raw file, IR chunks, profile, inspect, charts); TTL DATASET_TTL_DAYS (planning-29112026-tabular-ingest-eda). */
+  DATASETS = 'datasets/',
   /** Scratch space; the bucket lifecycle rule deletes it after 1 day. */
   TMP = 'tmp/',
 }

@@ -13,6 +13,7 @@ import { DatabaseSettings } from '../../shared/database/interfaces/database.inte
 import type { ObjectStorageSettings } from '../../shared/storage';
 import type { CaptureSettings } from '../../modules/capture';
 import type { StarlinguideSettings } from '../../modules/starlinguide';
+import type { DatasetSettings } from '../../modules/dataset';
 import type { AIProvider } from '../../modules/ai';
 import type { AuxTimeouts, ContextSettings } from '../../modules/context';
 import type { AnswerCompletenessSettings, ChatLimits } from '../../modules/chat';
@@ -94,6 +95,8 @@ export interface AppConfig {
   capture?: CaptureSettings;
   /** STARLINGUIDE_* (planning-15112026-starlinguide-push): push new capture photos to Starlinguide; absent = off. */
   starlinguide?: StarlinguideSettings;
+  /** DATASET_* (planning-29112026-tabular-ingest-eda): tabular ingest / Inspect / EDA / modelling; off by default. */
+  dataset?: DatasetSettings;
   context: ContextAppConfig;
   /** ESSAY_* (note 15): Essay Mode on /api/chat. */
   essay: EssaySettings;

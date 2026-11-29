@@ -37,6 +37,9 @@ services:
         value: "false"
       - key: CONVERSATION_PURGE_DAYS
         value: 30
+      # Tabular data ingest / Inspect / EDA / modelling (planning-29112026-tabular-ingest-eda): R2 `datasets/`, off until the dev smoke test passes.
+      - key: DATASET_ENABLED
+        value: "false"
       - key: AUX_PROVIDER
         value: gemini
       - key: AUX_MODEL

@@ -1,0 +1,98 @@
+{
+  "shop": {
+    "name": "chitah",
+    "city": "Hà Nội"
+  },
+  "orders": [
+    {
+      "id": "DH0001",
+      "customer": {
+        "id": "KH018",
+        "province": "Đà Nẵng"
+      },
+      "total": 178000,
+      "tags": [
+        "online",
+        "vn"
+      ],
+      "items": [
+        {
+          "sku": "SP02",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "id": "DH0002",
+      "customer": {
+        "id": "KH007",
+        "province": "Hồ Chí Minh"
+      },
+      "total": 1377000,
+      "tags": [
+        "online",
+        "vn"
+      ],
+      "items": [
+        {
+          "sku": "SP04",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "id": "DH0003",
+      "customer": {
+        "id": "KH003",
+        "province": "Hồ Chí Minh"
+      },
+      "total": 2295000,
+      "tags": [
+        "online",
+        "vn"
+      ],
+      "items": [
+        {
+          "sku": "SP04",
+          "qty": 5
+        }
+      ]
+    },
+    {
+      "id": "DH0004",
+      "customer": {
+        "id": "KH007",
+        "province": "Ha Noi"
+      },
+      "total": 12450000,
+      "tags": [
+        "online",
+        "vn"
+      ],
+      "items": [
+        {
+          "sku": "SP03",
+          "qty": 5
+        }
+      ]
+    },
+    {
+      "id": "DH0005",
+      "customer": {
+        "id": "KH018",
+        "province": "Đà Nẵng"
+      },
+      "total": 7160000,
+      "tags": [
+        "online",
+        "vn"
+      ],
+      "items": [
+        {
+          "sku": "SP05",
+          "qty": 4
+        }
+      ]
+    }
+  ]
+}

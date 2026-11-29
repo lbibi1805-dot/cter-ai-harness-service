@@ -24,6 +24,8 @@ export interface ParsedConversationRequest {
   valid: boolean;
   error?: string;
   mode: AnswerMode;
+  /** Raw `task:` header (dataset task); interpreted by the dataset module. */
+  task?: string;
 }
 
 export interface ConversationReply {

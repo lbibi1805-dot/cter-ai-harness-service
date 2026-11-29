@@ -5,6 +5,7 @@ import { AnswerMode, type AnswerResult } from '../../../agent/domain';
 import { type AIProvider, type AnswerTimings } from '../../../ai';
 import type { CitedChunk } from '../../../retrieval';
 import type { ChatSource } from '../../application/interfaces/chat.interface';
+import type { DatasetChartDto, DatasetSummary } from '../../../dataset';
 
 export interface RawImage {
   mimeType?: unknown;
@@ -53,5 +54,9 @@ export interface ChatAnswerDto {
   essay?: EssayDetails;
   /** 12/11 plan 08: questions / sections / continuations / still-missing ids of an orchestrated answer. */
   completeness?: AnswerCompletenessDetails;
+  /** Datasets this answer used (chip info: name, tables, rows). */
+  datasets?: DatasetSummary[];
+  /** PNG charts of the answer: GET `url` with the chat token. */
+  charts?: DatasetChartDto[];
   trace?: ChatTraceDto;
 }

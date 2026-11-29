@@ -4,6 +4,7 @@ import type { ChatTurnRecord, ChatTurns } from './chatTurns.interface';
 import type { AnswerMode, AnswerResult } from '../../../agent/domain';
 import { type AIProvider, type PerProvider, type PromptContent } from '../../../ai';
 import type { ContextMode } from '../../../conversation-store';
+import type { ChartRef, DatasetSummary, DatasetTask, DatasetTurns, ModelStyle } from '../../../dataset';
 
 export interface ChatQuestion {
   provider: AIProvider;
@@ -24,6 +25,12 @@ export interface ChatQuestion {
   contextMode?: ContextMode;
   /** "↩ Trả lời": the message replied to (UUID; required with `reply`). */
   replyToMessageId?: string;
+  /** Datasets uploaded with `POST /api/datasets` for this question (planning-29112026-tabular-ingest-eda D9). */
+  datasetIds?: string[];
+  /** `/inspect` `/eda` `/model` (stripped from the question) or body `task`. */
+  datasetTask?: DatasetTask;
+  /** `/model oltp|star`. */
+  modelStyle?: ModelStyle;
 }
 
 /** One document the answer drew on, shown collapsed under the bubble ("📚 N nguồn"). */
@@ -60,6 +67,10 @@ export interface ChatAnswer {
   conversation?: ChatTurnRecord;
   /** Essay Mode answers: outline, aspects, target length, coverage. */
   essay?: EssayDetails;
+  /** Datasets the turn used (this question's + the conversation's earlier ones). */
+  datasets?: DatasetSummary[];
+  /** Charts rendered for the answer (Inspect histograms or `dataset_chart`). */
+  charts?: ChartRef[];
 }
 
 export interface ChatStatus {
@@ -69,6 +80,8 @@ export interface ChatStatus {
   providers: PerProvider<boolean>;
   defaultModels: PerProvider<string>;
   models: PerProvider<string[]>;
+  /** DATASET_ENABLED: clients show the Upload button for table files and size it with these limits. */
+  datasets?: { enabled: boolean; maxBytes: number; maxPerRequest: number };
 }
 
 export interface ChatServiceOptions {
@@ -86,6 +99,10 @@ export interface ChatServiceOptions {
    * resolver and the essay analysis. Absent / null = the essay pipeline analyses on its own.
    */
   essayAux?: (input: EssayAuxInput) => EssayAuxSession | null;
+  /** DATASET_ENABLED: datasets of the turn (profile summary + tools, `/inspect` without a model); absent = as before. */
+  datasets?: DatasetTurns;
+  /** DATASET_MAX_BYTES, reported by `GET /api/chat/status`. */
+  datasetMaxBytes?: number;
 }
 
 /** Artifact resolver + essay analysis from one aux call (routing's AuxRouterSession). */

@@ -11,6 +11,7 @@ import type { ConversationGateway } from '../domain/interfaces/canvasConversatio
 import {
   DEFAULT_IMAGE_MIME,
   IMAGE_MIME_PREFIX,
+  IMAGE_PNG_MIME,
   MAX_CONV_PER_ROUND,
   SETTINGS_CACHE_TTL_MS,
   SETTINGS_CONVERSATION_MARKER,
@@ -21,6 +22,8 @@ import { buildReply } from '../domain/conversationMessage';
 import { answeredTurnsBefore, buildConvStateKey, findPendingRequests } from '../domain/pendingRequests';
 import { CANVAS_WORKSPACE_MODEL } from '../domain/constants/conversation.constants';
 import { canvasConversationUuid, toTurnOutcome } from './helpers/canvasContext.helper';
+import { DATASET_INSPECT_MODEL, DatasetRejectedError, parseDatasetCommand, parseDatasetTask } from '../../dataset';
+import type { ChartRef, DatasetTurnInput, PreparedDatasetTurn } from '../../dataset';
 import { ConversationMessage } from '../domain/interfaces/conversationMessage.interface';
 import { CachedSettings, ConversationPollerDeps, RequestTask } from './interfaces/conversationPoller.interface';
 import { ProcessingStatus } from '../../../shared/state/enums/processingRecord.enums';
@@ -144,28 +147,43 @@ export class ConversationPoller implements PollJob {
       return this.rejectRequest(task, provider, model, `Model \`${model}\` is not supported for provider **${provider}**. Allowed: ${allowed}`);
     }
 
-    const content = await this.buildContent(request.message, request.question, task.client);
+    // planning-29112026-tabular-ingest-eda: `/inspect|/eda|/model` or header `task:`; stripped from the question.
+    const command = this.deps.datasets ? parseDatasetCommand(request.question) : null;
+    const question = command ? command.question : request.question;
+    // Same key as the server-side conversation (UUID v5 of the Canvas conversation): datasets stay with it.
+    const datasetKey = canvasConversationUuid(task.account.index, task.conversationId);
+    const { content, datasetIds } = await this.buildContent(request.message, question, task.client, datasetKey);
+    const datasets = await this.prepareDatasets(task, { datasetIds, question, conversationKey: datasetKey, task: command?.task ?? parseDatasetTask(request.task), modelStyle: command?.modelStyle });
     const started = this.now();
     // Context engineering v2 on Canvas (08): the same server-side memory as /api/chat; entry stays the Canvas poll.
     const turn = await this.beginTurn(task, content);
-    const direct = turn?.directAnswer;
+    const direct = turn?.directAnswer ?? datasets?.directAnswer;
+    const answerContent = turn?.content ?? content;
+    const tools = [...(turn?.agentTools ?? []), ...(datasets?.tools ?? [])];
     // AI and reply-post failures throw: the record stays PROCESSING and is retried later.
     const answer: AnswerResult = direct !== undefined
-      ? { text: direct, model: CANVAS_WORKSPACE_MODEL, attempts: 1, contexts: [], mode: AnswerMode.SINGLE_SHOT }
+      ? { text: direct, model: turn?.directAnswer !== undefined ? CANVAS_WORKSPACE_MODEL : DATASET_INSPECT_MODEL, attempts: 1, contexts: [], mode: AnswerMode.SINGLE_SHOT }
       : await this.answers.answer({
-        provider, model, content: turn?.content ?? content, label: key, mode: request.mode,
+        provider, model, label: key,
+        // A dataset turn answers with the profile summaries + dataset tools (agent mode, single-shot fallback).
+        content: datasets?.contextBlock ? { ...answerContent, textContent: [answerContent.textContent, datasets.contextBlock].filter(Boolean).join('\n\n') } : answerContent,
+        mode: datasets?.forceAgent ? AnswerMode.AGENT : request.mode,
         ...(this.deps.deadlineMs !== undefined ? { deadlineAt: this.now() + this.deps.deadlineMs } : {}),
         ...(turn ? { cacheKey: turn.conversationId } : {}),
-        ...(turn?.agentTools?.length ? { extraTools: turn.agentTools } : {}),
+        ...(tools.length ? { extraTools: tools } : {}),
       });
-    await task.client.addReply(task.conversationId, buildReply({
+    if (datasets && direct === undefined) datasets.finish({ answerText: answer.text, label: key });
+    const attachmentIds = datasets ? await this.uploadCharts(task, [...datasets.directCharts, ...datasets.charts()]) : [];
+    const reply = buildReply({
       requestId: request.message.id,
       status: ConversationReplyStatus.DONE,
       provider,
       model: answer.model,
       content: answer.text,
       mode: answer.mode,
-    }));
+    });
+    if (attachmentIds.length) await task.client.addReply(task.conversationId, reply, attachmentIds);
+    else await task.client.addReply(task.conversationId, reply);
     // The reply is on Canvas: record the turn (a failed write is logged, never re-answers the request).
     if (turn) {
       const recorded = await attempt(() => turn.finish(toTurnOutcome(answer, provider, this.now() - started)));
@@ -211,10 +229,15 @@ export class ConversationPoller implements PollJob {
     this.record(task.key, task.account, ProcessingStatus.FAILED, 0, reason);
   }
 
-  /** Image attachments go to the model; other files become a text note. A failed download never fails the request. */
-  private async buildContent(message: ConversationMessage, question: string, client: ConversationGateway): Promise<PromptContent> {
+  /**
+   * Image attachments go to the model; table data (CSV, Excel, JSON, Parquet…, DATASET_ENABLED) becomes a dataset
+   * linked to this conversation; other files become a text note. A failed download / ingest never fails the request.
+   */
+  private async buildContent(message: ConversationMessage, question: string, client: ConversationGateway, datasetKey: string): Promise<{ content: PromptContent; datasetIds: string[] }> {
     const imageBuffers: PromptImage[] = [];
     const notes: string[] = [];
+    const datasetIds: string[] = [];
+    const datasets = this.deps.datasets;
     for (const attachment of message.attachments) {
       const download = await attempt(() => client.downloadAttachment(attachment.url));
       if (!download.ok) {
@@ -223,11 +246,54 @@ export class ConversationPoller implements PollJob {
       }
       if ((attachment.contentType ?? '').startsWith(IMAGE_MIME_PREFIX)) {
         imageBuffers.push({ data: download.value, mimeType: attachment.contentType ?? DEFAULT_IMAGE_MIME });
-      } else {
+        continue;
+      }
+      if (!datasets) {
         notes.push(`[attachment: ${attachment.filename}]`);
+        continue;
+      }
+      const ingested = await attempt(() => datasets.ingest({ bytes: download.value, fileName: attachment.filename, conversationKey: datasetKey }));
+      if (ingested.ok) {
+        datasetIds.push(ingested.value.id);
+        notes.push(`[dataset ${ingested.value.id}: ${attachment.filename} · ${ingested.value.tables.length} bảng · ${ingested.value.totalRows} dòng]`);
+      } else if (ingested.error instanceof DatasetRejectedError && !ingested.error.tabular) {
+        notes.push(`[attachment: ${attachment.filename}]`);
+      } else {
+        const hint = ingested.error instanceof DatasetRejectedError && ingested.error.hint ? ` ${ingested.error.hint}` : '';
+        logger.warn(`[conv] dataset ingest of ${attachment.filename} failed: ${errorMessage(ingested.error)}`);
+        notes.push(`[attachment ${attachment.filename}: không đọc được dữ liệu bảng — ${errorMessage(ingested.error)}.${hint}]`);
       }
     }
-    return { textContent: [question, ...notes].filter(Boolean).join('\n'), imageBuffers };
+    return { content: { textContent: [question, ...notes].filter(Boolean).join('\n'), imageBuffers }, datasetIds };
+  }
+
+  /** Datasets of this Canvas conversation (this message's + earlier ones: "hold context"); null = answer as before. */
+  private async prepareDatasets(task: RequestTask, input: DatasetTurnInput): Promise<PreparedDatasetTurn | null> {
+    const datasets = this.deps.datasets;
+    if (!datasets) return null;
+    const prepared = await attempt(() => datasets.prepare(input));
+    if (!prepared.ok) {
+      logger.warn(`[conv] ${task.key} datasets unavailable (${errorMessage(prepared.error)}) — answering without them`);
+      return null;
+    }
+    return prepared.value;
+  }
+
+  /** Charts of a dataset answer → Canvas attachments of the reply (04 §2 "Kết quả dài"); failures only drop the image. */
+  private async uploadCharts(task: RequestTask, charts: ChartRef[]): Promise<string[]> {
+    const upload = task.client.uploadAttachment?.bind(task.client);
+    if (!charts.length || !upload || !this.deps.datasets) return [];
+    const ids: string[] = [];
+    for (const chart of charts) {
+      const uploaded = await attempt(async () => {
+        const png = await this.deps.datasets!.chart(chart.datasetId, chart.chartId);
+        if (!png) throw new Error('chart not found');
+        return upload(`${chart.chartId}.png`, IMAGE_PNG_MIME, png);
+      });
+      if (uploaded.ok) ids.push(uploaded.value);
+      else logger.warn(`[conv] ${task.key} chart ${chart.chartId} not attached: ${errorMessage(uploaded.error)}`);
+    }
+    return ids;
   }
 
   /** The state key doubles as the record's file name so a later "rename" check never drops it. */

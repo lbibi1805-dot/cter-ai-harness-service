@@ -12,6 +12,8 @@ import { CanvasRequestError } from '../../../shared/canvas/errors/canvasHttp.err
 import { RawMessage, RawConversation } from './interfaces/canvasConversationClient.interface';
 import { ConversationMessage } from '../domain/interfaces/conversationMessage.interface';
 import { toConversationMessage } from './helpers/canvasConversationClient.helper';
+import type { UploadSlot } from './interfaces/canvasConversationClient.interface';
+import { ATTACHMENT_IDS_PARAM, CONVERSATION_ATTACHMENTS_FOLDER } from './constants/canvasUpload.constants';
 
 export class ConversationClient implements ConversationGateway {
   private readonly apiBase: string;
@@ -64,11 +66,13 @@ export class ConversationClient implements ConversationGateway {
    * Form-urlencoded on purpose (Canvas silently drops a JSON body), then
    * re-reads the conversation: the immediate 200 response can be abbreviated.
    */
-  async addReply(conversationId: number, body: string): Promise<void> {
+  async addReply(conversationId: number, body: string, attachmentIds: string[] = []): Promise<void> {
+    const form = new URLSearchParams({ body });
+    for (const id of attachmentIds) form.append(ATTACHMENT_IDS_PARAM, id);
     const response = await fetch(`${this.apiBase}/conversations/${conversationId}/add_message`, {
       method: HttpMethod.POST,
       headers: { ...bearerHeaders(this.apiKey), [HttpHeader.CONTENT_TYPE]: ContentType.FORM_URLENCODED },
-      body: new URLSearchParams({ body }).toString(),
+      body: form.toString(),
     });
     if (!response.ok) throw new CanvasRequestError('add_message', response, await response.text());
 
@@ -76,6 +80,31 @@ export class ConversationClient implements ConversationGateway {
     if (!newest || !newest.body.includes(body.slice(0, REPLY_VERIFY_PREFIX_CHARS))) {
       logger.warn(`[conv] add_message 200 but newest message does not match reply (conv ${conversationId}) — continuing`);
     }
+  }
+
+  /**
+   * Canvas file upload (mirror of `uploadAttachment` in extension/lib/canvasApi.js): 1) ask for a slot in the
+   * user's `conversation attachments` folder, 2) POST the multipart form to `upload_url` (no bearer: it may be
+   * inst-fs / S3), 3) follow the confirm redirect with the bearer when Canvas sends one. Returns the file id.
+   */
+  async uploadAttachment(fileName: string, contentType: string, bytes: Buffer): Promise<string> {
+    const slotResponse = await fetch(`${this.apiBase}/users/self/files`, {
+      method: HttpMethod.POST,
+      headers: { ...bearerHeaders(this.apiKey), [HttpHeader.CONTENT_TYPE]: ContentType.JSON },
+      body: JSON.stringify({ name: fileName, size: bytes.length, content_type: contentType, parent_folder_path: CONVERSATION_ATTACHMENTS_FOLDER, on_duplicate: 'rename' }),
+    });
+    if (!slotResponse.ok) throw new CanvasRequestError('upload slot', slotResponse, await slotResponse.text());
+    const slot = (await slotResponse.json()) as UploadSlot;
+    const form = new FormData();
+    for (const [key, value] of Object.entries(slot.upload_params ?? {})) form.append(key, String(value));
+    form.append('file', new Blob([new Uint8Array(bytes)], { type: contentType }), fileName);
+    let uploaded = await fetch(slot.upload_url, { method: HttpMethod.POST, body: form, redirect: 'manual' });
+    const location = uploaded.headers.get(HttpHeader.LOCATION);
+    if (uploaded.status >= 300 && uploaded.status < 400 && location) uploaded = await this.get(location);
+    if (!uploaded.ok) throw new CanvasRequestError('file upload', uploaded, await uploaded.text());
+    const file = (await uploaded.json()) as { id?: number | string };
+    if (file.id === undefined) throw new Error('Canvas file upload returned no file id');
+    return String(file.id);
   }
 
   async downloadAttachment(fileUrl: string): Promise<Buffer> {

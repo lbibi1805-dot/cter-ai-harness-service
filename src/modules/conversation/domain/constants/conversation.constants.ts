@@ -27,4 +27,6 @@ export const UNKNOWN_PROVIDER = 'unknown';
 export const CANVAS_WORKSPACE_MODEL = 'workspace';
 export const DEFAULT_ATTACHMENT_NAME = 'attachment';
 export const DEFAULT_IMAGE_MIME = 'image/png';
+/** Dataset charts uploaded as reply attachments. */
+export const IMAGE_PNG_MIME = 'image/png';
 export const IMAGE_MIME_PREFIX = 'image/';

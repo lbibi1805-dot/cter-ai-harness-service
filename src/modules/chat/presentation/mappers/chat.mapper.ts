@@ -7,6 +7,7 @@ import { ChatAnswer, ChatQuestion } from '../../application/interfaces/chat.inte
 import { DEFAULT_CHAT_LIMITS } from '../constants/chat.constants';
 import type { ChatLimits } from '../interfaces/chatLimits.interface';
 import { ChatAnswerDto } from '../dto/chat.dto';
+import { DEFAULT_DATASET_MAX_PER_REQUEST, isDatasetId, parseDatasetCommand, parseDatasetTask, toChartDto } from '../../../dataset';
 import { optionalString, parseHistory, parseImages, parseRefArtifactIds, parseReplyContext } from '../helpers/chat.helper';
 
 /** Shape validation of a `POST /api/chat` body; model rules are checked by ChatService. */
@@ -31,8 +32,14 @@ export function toChatQuestion(body: unknown, limits: ChatLimits = DEFAULT_CHAT_
   const replyContext = parseReplyContext(raw.contextMode, raw.replyToMessageId, conversationId);
   const rawQuestion = typeof raw.question === 'string' ? raw.question.trim() : '';
   const rawMode = optionalString(raw.mode)?.toLowerCase();
-  const { question, essay } = parseEssayRequest(rawQuestion, rawMode);
-  if (!question && images.length === 0) throw new ValidationError(essay ? 'Provide the essay question after /essay' : 'Provide a question or at least one image');
+  const parsedEssay = parseEssayRequest(rawQuestion, rawMode);
+  const { essay } = parsedEssay;
+  // planning-29112026-tabular-ingest-eda: `/inspect` `/eda` `/model` (never combined with Essay Mode).
+  const datasetCommand = essay ? null : parseDatasetCommand(parsedEssay.question);
+  const question = datasetCommand ? datasetCommand.question : parsedEssay.question;
+  const datasetTask = datasetCommand?.task ?? (essay ? undefined : parseDatasetTask(raw.task));
+  const datasetIds = parseDatasetIds(raw.datasetIds);
+  if (!question && images.length === 0 && !datasetTask && datasetIds.length === 0) throw new ValidationError(essay ? 'Provide the essay question after /essay' : 'Provide a question or at least one image');
 
   return {
     provider,
@@ -45,8 +52,22 @@ export function toChatQuestion(body: unknown, limits: ChatLimits = DEFAULT_CHAT_
     stream: raw.stream === true,
     ...(conversationId ? { conversationId } : {}),
     ...(refArtifactIds.length ? { refArtifactIds } : {}),
+    ...(datasetIds.length ? { datasetIds } : {}),
+    ...(datasetTask ? { datasetTask } : {}),
+    ...(datasetCommand?.modelStyle ? { modelStyle: datasetCommand.modelStyle } : {}),
     ...replyContext,
   };
+}
+
+/** `datasetIds`: ids from `POST /api/datasets` (`ds_…`), at most DATASET_MAX_PER_REQUEST (the service caps again). */
+function parseDatasetIds(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new ValidationError('datasetIds must be an array of dataset ids');
+  const ids = [...new Set(raw)];
+  const bad = ids.find((id) => !isDatasetId(id));
+  if (bad !== undefined) throw new ValidationError(`datasetIds: "${String(bad)}" is not a dataset id`);
+  if (ids.length > DEFAULT_DATASET_MAX_PER_REQUEST * 4) throw new ValidationError('too many datasetIds');
+  return ids as string[];
 }
 
 /** `/essay [strict] [3đ] …` (stripped from the question) or `mode: "essay"` → Essay Mode options. */
@@ -73,7 +94,7 @@ export function promptPathOf({ answer, essay }: ChatAnswer): string {
  * answered, added to `trace.prompt` when the request asked for a trace. No chunk content.
  */
 export function toChatAnswerDto(chatAnswer: ChatAnswer, promptTrace?: PromptTrace): ChatAnswerDto {
-  const { question, answer, durationMs, sources, conversation, essay } = chatAnswer;
+  const { question, answer, durationMs, sources, conversation, essay, datasets, charts } = chatAnswer;
   const prompt = question.includeTrace && promptTrace ? promptTrace(promptPathOf(chatAnswer)) : null;
   return {
     text: answer.text,
@@ -96,6 +117,8 @@ export function toChatAnswerDto(chatAnswer: ChatAnswer, promptTrace?: PromptTrac
     ...(answer.timings ? { timings: answer.timings } : {}),
     ...(essay ? { essay } : {}),
     ...(answer.completeness ? { completeness: answer.completeness } : {}),
+    ...(datasets?.length ? { datasets } : {}),
+    ...(charts?.length ? { charts: charts.map(toChartDto) } : {}),
     ...(question.includeTrace ? { trace: { contexts: answer.contexts ?? [], ...(answer.agent ? { agent: answer.agent } : {}), ...(prompt ? { prompt } : {}) } } : {}),
   };
 }

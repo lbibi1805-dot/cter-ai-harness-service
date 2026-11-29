@@ -18,6 +18,7 @@ import { readStarlinguideConfig } from './readers/starlinguideConfig.reader';
 import { readContextConfig } from './readers/contextConfig.reader';
 import { readEssayConfig } from './readers/essayConfig.reader';
 import { readAnswerConfig } from './readers/answerConfig.reader';
+import { readDatasetConfig } from './readers/datasetConfig.reader';
 import { DEFAULT_HISTORY_ASSISTANT_TURN_MAX_CHARS } from '../../modules/ai';
 import { DEFAULT_AGENT_BUDGET } from '../../modules/agent/domain/constants/agentBudget.constants';
 import { DEFAULT_DIAGRAM_CONNECTIVITY_CHECK } from '../../modules/c4';
@@ -27,6 +28,7 @@ import { parseStorageProvider } from '../../shared/database/helpers/database.hel
 /** Reads `.env` + system-prompt.md + knowledge.md once at startup. Bad values fail fast. */
 export function loadConfig(): AppConfig {
   const storage = readStorageConfig();
+  const dataset = readDatasetConfig();
   return {
     http: {
       port: readInt('API_PORT', DEFAULT_API_PORT),
@@ -56,6 +58,8 @@ export function loadConfig(): AppConfig {
       maxDurationMs: readInt('AGENT_MAX_DURATION_MS', DEFAULT_AGENT_BUDGET.maxDurationMs),
       maxDiagramValidations: readInt('AGENT_MAX_DIAGRAM_VALIDATIONS', DEFAULT_AGENT_MAX_DIAGRAM_VALIDATIONS),
       maxCodeToolCalls: readInt('AGENT_MAX_CODE_TOOL_CALLS', DEFAULT_AGENT_BUDGET.maxCodeToolCalls ?? 0),
+      // Q8: dataset tools (EDA / modelling) have their own budget, outside AGENT_MAX_TOOL_CALLS.
+      maxDatasetToolCalls: dataset.agentMaxToolCalls,
     },
     diagramGuard: {
       enabled: readBoolean('DIAGRAM_SYNTAX_GUARD_ENABLED', DEFAULT_DIAGRAM_GUARD_ENABLED),
@@ -70,6 +74,7 @@ export function loadConfig(): AppConfig {
     storage,
     capture: readCaptureConfig(storage),
     starlinguide: readStarlinguideConfig(),
+    dataset,
     context: readContextConfig(),
     essay: readEssayConfig(),
     answers: readAnswerConfig(),
