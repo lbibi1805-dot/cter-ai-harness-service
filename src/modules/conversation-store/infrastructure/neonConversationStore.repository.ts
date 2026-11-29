@@ -14,6 +14,7 @@ import type {
   PendingWorkflow,
   PinnedArtifactsOptions,
   RenamedConversation,
+  StoredMessage,
   TurnWrite,
 } from '../domain/interfaces/conversation.interface';
 import { CONVERSATION_SCHEMA_STATEMENTS } from './constants/conversationSchema.constants';
@@ -49,11 +50,11 @@ export class NeonConversationStore implements ConversationStore {
   async load(id: string, maxMessages: number, maxArtifacts: number, pinned?: PinnedArtifactsOptions): Promise<ConversationSnapshot | null> {
     // Newest N artifacts + pinned design kinds (outside the N window), in the same single query.
     const [row] = await this.query<Row>(
-      `SELECT c.id, c.title, c.summary, c.summary_upto_seq, c.state, c.deleted_at,
+      `SELECT c.id, c.title, c.summary, c.summary_upto_seq, c.state, c.deleted_at, c.ledger, c.ledger_upto_seq, c.workspace, c.workspace_rev,
          (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE conversation_id = c.id) AS last_seq,
          (SELECT COUNT(*)::int FROM artifacts WHERE conversation_id = c.id) AS artifact_count,
          COALESCE((SELECT json_agg(x ORDER BY x.seq) FROM (
-           SELECT m.id, m.seq, m.role, m.kind, m.text FROM messages m
+           SELECT m.id, m.seq, m.role, m.kind, m.text, m.reply_to_message_id FROM messages m
            WHERE m.conversation_id = c.id AND m.seq > c.summary_upto_seq
            ORDER BY m.seq DESC LIMIT $2) x), '[]'::json) AS messages,
          COALESCE((SELECT json_agg(y ORDER BY y.ordinal) FROM (
@@ -63,7 +64,11 @@ export class NeonConversationStore implements ConversationStore {
            WHERE a.id IN (
              (SELECT n.id FROM artifacts n WHERE n.conversation_id = c.id ORDER BY n.ordinal DESC LIMIT $3)
              UNION
-             (SELECT p.id FROM artifacts p WHERE p.conversation_id = c.id AND p.kind = ANY($4::text[]) ORDER BY p.ordinal DESC LIMIT $5))
+             (SELECT p.id FROM artifacts p WHERE p.conversation_id = c.id AND p.kind = ANY($4::text[]) ORDER BY p.ordinal DESC LIMIT $5)
+             UNION
+             -- context v2 (07): the CURRENT version of every workspace file, whatever its age (same single query).
+             (SELECT w.id FROM artifacts w WHERE w.conversation_id = c.id AND w.id::text IN (
+                SELECT f->>'artifactId' FROM jsonb_array_elements(COALESCE(c.workspace->'files', '[]'::jsonb)) f)))
            ) y), '[]'::json) AS artifacts
        FROM conversations c WHERE c.id = $1::uuid`,
       [id, maxMessages, maxArtifacts, [...(pinned?.kinds ?? [])], pinned?.max ?? 0],
@@ -80,6 +85,10 @@ export class NeonConversationStore implements ConversationStore {
       messages: parseJson<Row[]>(row.messages, []).map(toStoredMessage),
       artifacts: parseJson<Row[]>(row.artifacts, []).map(toStoredArtifact),
       artifactCount: Number(row.artifact_count ?? 0),
+      ledger: parseJson<unknown>(row.ledger, null),
+      ledgerUptoSeq: Number(row.ledger_upto_seq ?? 0),
+      workspace: parseJson<unknown>(row.workspace, null),
+      workspaceRev: Number(row.workspace_rev ?? 0),
     };
   }
 
@@ -93,13 +102,19 @@ export class NeonConversationStore implements ConversationStore {
     ];
     if (turn.messages.length > 0) {
       statements.push({
+        // reply_to_message_id is kept only when it names a message of THIS conversation (defence in depth: the
+        // context module validates it first, a foreign id must never link two conversations).
         text: `INSERT INTO messages (id, conversation_id, seq, role, kind, text, provider, model, mode, prompt_version,
-                 tokens_in, tokens_out, tokens_cached, ttft_ms, latency_ms, sources, resolved_refs, intent, intent_confidence)
+                 tokens_in, tokens_out, tokens_cached, ttft_ms, latency_ms, sources, resolved_refs, intent, intent_confidence,
+                 reply_to_message_id, context_mode, context_manifest)
                SELECT r.id, $1::uuid, base.s + r.idx, r.role, r.kind, r.text, r.provider, r.model, r.mode, r.prompt_version,
-                 r.tokens_in, r.tokens_out, r.tokens_cached, r.ttft_ms, r.latency_ms, r.sources, r.resolved_refs, r.intent, r.intent_confidence
+                 r.tokens_in, r.tokens_out, r.tokens_cached, r.ttft_ms, r.latency_ms, r.sources, r.resolved_refs, r.intent, r.intent_confidence,
+                 (SELECT t.id FROM messages t WHERE t.id = r.reply_to_message_id AND t.conversation_id = $1::uuid),
+                 COALESCE(r.context_mode, 'full'), r.context_manifest
                FROM jsonb_to_recordset($2::jsonb) AS r(id uuid, idx int, role text, kind text, text text, provider text, model text,
                  mode text, prompt_version text, tokens_in int, tokens_out int, tokens_cached int, ttft_ms int, latency_ms int,
-                 sources jsonb, resolved_refs jsonb, intent text, intent_confidence real)
+                 sources jsonb, resolved_refs jsonb, intent text, intent_confidence real,
+                 reply_to_message_id uuid, context_mode text, context_manifest jsonb)
                CROSS JOIN (SELECT COALESCE(MAX(seq), 0) AS s FROM messages WHERE conversation_id = $1::uuid) base`,
         params: [turn.conversationId, JSON.stringify(turn.messages.map((m, i) => ({
           id: m.id, idx: i + 1, role: m.role, kind: m.kind, text: m.text,
@@ -107,6 +122,7 @@ export class NeonConversationStore implements ConversationStore {
           tokens_in: m.tokensIn ?? null, tokens_out: m.tokensOut ?? null, tokens_cached: m.tokensCached ?? null,
           ttft_ms: m.ttftMs ?? null, latency_ms: m.latencyMs ?? null, sources: m.sources ?? null, resolved_refs: m.resolvedRefs ?? null,
           intent: m.intent ?? null, intent_confidence: m.intentConfidence ?? null,
+          reply_to_message_id: m.replyToMessageId ?? null, context_mode: m.contextMode ?? null, context_manifest: m.contextManifest ?? null,
         })))],
       });
     }
@@ -125,6 +141,12 @@ export class NeonConversationStore implements ConversationStore {
           data_json: a.dataJson ?? null, label: a.label ?? null, level: a.level ?? null, owner: a.owner ?? null,
           parent_artifact_id: a.parentArtifactId ?? null, version: a.version ?? null,
         })))],
+      });
+    }
+    if (turn.workspace) {
+      statements.push({
+        text: 'UPDATE conversations SET workspace = $2::jsonb, workspace_rev = $3 WHERE id = $1::uuid AND workspace_rev = $4',
+        params: [turn.conversationId, JSON.stringify(turn.workspace.value), turn.workspace.rev, turn.workspace.expectedRev],
       });
     }
     if (turn.state) {
@@ -301,6 +323,27 @@ export class NeonConversationStore implements ConversationStore {
       [id, summary, uptoSeq, expectedUptoSeq],
     );
     return rows.length > 0;
+  }
+
+  async saveLedger(id: string, ledger: unknown, uptoSeq: number, expectedUptoSeq: number): Promise<boolean> {
+    const rows = await this.query(
+      'UPDATE conversations SET ledger = $2::jsonb, ledger_upto_seq = $3 WHERE id = $1::uuid AND ledger_upto_seq = $4 RETURNING id',
+      [id, JSON.stringify(ledger), uptoSeq, expectedUptoSeq],
+    );
+    return rows.length > 0;
+  }
+
+  async loadMessagesByIds(conversationId: string, ids: string[]): Promise<StoredMessage[]> {
+    if (ids.length === 0) return [];
+    // One round-trip: the asked messages and the partner of each (same turn = same ceil(seq / 2)).
+    const rows = await this.query<Row>(
+      `WITH asked AS (SELECT seq FROM messages WHERE conversation_id = $1::uuid AND id = ANY($2::uuid[]))
+       SELECT m.id, m.seq, m.role, m.kind, m.text, m.reply_to_message_id FROM messages m
+       WHERE m.conversation_id = $1::uuid AND (m.seq + 1) / 2 IN (SELECT (seq + 1) / 2 FROM asked)
+       ORDER BY m.seq`,
+      [conversationId, ids],
+    );
+    return rows.map(toStoredMessage);
   }
 
   async setState(id: string, key: string, value: Record<string, unknown> | null, title: string): Promise<void> {

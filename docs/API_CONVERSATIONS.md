@@ -36,6 +36,21 @@ Câu hỏi chỉ có ảnh: OCR trước (tối đa `AUX_SYNC_TIMEOUT_MS`) để
 nên prefix có ảnh vẫn ổn định giữa các turn. PNG C4 trợ lý vẽ được đặt ở đầu turn user kế tiếp sau marker `[Hình [A3] do trợ lý vẽ ở lượt trước]`.
 Ảnh đã có trong window không gắn lại ở ⑤. Tổng ảnh mỗi prompt ≤ `CONTEXT_MAX_PROMPT_IMAGES` (16; vượt → bỏ ảnh window cũ nhất). `0` = hành vi cũ.
 
+**Context v2** (29/11, `planning/planning-22112026-context-engineering-v2/00-index`): hai mode context.
+Body thêm `contextMode` (`full` mặc định — vắng = full, client cũ không đổi gì \| `reply`) và `replyToMessageId` (UUID của tin user **hoặc** assistant; bắt buộc với `reply`, cần `conversationId`; tin không thuộc hội thoại ⇒ `400`; gửi kèm `full` ⇒ chỉ lưu liên kết).
+Kết quả/`done` thêm `userMessageId` (id tin câu hỏi) cạnh `messageId` (id tin trả lời) — hai đích của "↩ Trả lời".
+`reply` ⇒ ④ chỉ gồm **chuỗi tổ tiên** của tin được trả lời (đi ngược `reply_to_message_id`, cả cặp user+assistant mỗi turn, ≤ `CONTEXT_REPLY_MAX_DEPTH` turn, chống vòng; tổ tiên đã bị compact vẫn dùng bản gốc), **không** có summary.
+Mọi message trong ④ mang nhãn `[Tn]` (Tn = ⌈seq/2⌉); summary mở bằng `[T1–Tk]`. Lớp mới **⑤' CONVERSATION STATE** (sau registry, trước ⑤; cả hai mode, ledger của **cả** hội thoại):
+`### Hiện hành` (fact đang hiệu lực, `[F2] (T5) database · decision: …`) / `### Đã thay đổi` (`[F1] (T1) … → thay bởi F2 ở T5`) / `[Tn] = câu hỏi hiện tại`.
+Fact Ledger lưu ở `conversations.ledger` (append-only), job nền sau mỗi turn (aux model đề xuất `ADD/SUPERSEDE/RETRACT/NOOP`, code áp + kiểm). Mỗi câu trả lời lưu `context_manifest` (không chứa text prompt).
+`GET /api/conversations/:id` message thêm `replyToMessageId`, `contextMode`, `contextManifest`. Migration 010 do SchemaGuard tự áp.
+
+**Code workspace** (29/11, đợt coding — `planning/planning-22112026-context-engineering-v2/07-coding-workspace-agentic-flow`): câu hỏi coding (intent `code_guide` theo rule: code block, lỗi đã biết, tên file, từ khoá, follow-up của phiên coding) thêm lớp **⑤''** sau ⑤' — skill `skill.code.*` (+ `domain.react`) và `## WORKSPACE (rev N)`: kế hoạch, mọi file (bản hiện hành nguyên văn / outline / index + `⚠ Đã rút gọn`), Debug Journal.
+File = artifact `code_file` (mỗi version 1 row); dán code kèm `path=` (```` ```tsx path=src/App.tsx ````) hoặc nói tên đúng 1 file. Sửa file: khối ```` ```lang path=<path> base=v<N> ```` chứa `<<<<<<< SEARCH`/`=======`/`>>>>>>> REPLACE` (khớp đúng 1 chỗ của vN) hoặc cả file mới; agent mode dùng tool `list_files/read_file/search_workspace/propose_patch/record_attempt/update_plan` (budget `AGENT_MAX_CODE_TOOL_CALLS`). Patch sai base / khớp ≠ 1 / vỡ ngoặc ⇒ từ chối (không tạo version), ghi `contextManifest.workspace.rejected`.
+Kết quả/`done` thêm `workspaceRev`, `codeFiles[{path, version}]`, `hintLevel` (0–3, `code.hint_level` trong ledger; < 3 ⇒ không có `propose_patch`). Lệnh `/state`, `/file <path>`, `/forget <path>`, `/bug close <id>` trả lời **không gọi model** (turn kind `workspace`, ngoài history). Workspace ghi trong cùng transaction với turn (migration 011).
+
+**Luồng Canvas** (29/11, `planning/planning-22112026-context-engineering-v2/08-canvas-flow`): với `CANVAS_CONTEXT_ENABLED=true` (+ store bật), poller `[CFH:REQUEST]` dùng **cùng** context engineering như `/api/chat` — hội thoại server = UUID v5 của `canvas:{account}:{conversation id}`, lượt đầu seed bằng các cặp REQUEST/REPLY đã có trên Canvas, lệnh `/state /file /forget /bug` trả lời không gọi model. Entry không đổi (client đăng lên Canvas, backend poll). Mode `reply` (↩) chưa có trên Canvas.
+
 **PlantUML trong câu trả lời** (08/11 chiều): `@startuml…@enduml` trần được bọc fence ```` ```plantuml ```` (text `done`/đã lưu; delta stream giữ nguyên);
 khối PlantUML được lưu thành artifact `c4_puml` của tin trợ lý (version +1 khi turn nói về một thiết kế đã có). Client xem trước bằng `POST /api/c4/render`.
 
@@ -91,3 +106,6 @@ Từ 08/11: `PROMPT_CACHE_LAYOUT` (v2), `ARTIFACT_RESOLVER_MODE` (rules+aux; `of
 `ARTIFACT_RESOLVER_AUX_TIMEOUT_MS` (1500), `CONTEXT_PINNED_KINDS` (c4_spec,problem_brief,design_review,design_note). Migration 007/008 do SchemaGuard tự áp.
 Từ 13/11: không có biến mới; migration 009 (`display_title`, index `conversations_active_updated_id_idx`) do SchemaGuard tự áp.
 Từ 08/11 chiều: `CONTEXT_HOT_WINDOW_TURNS` (2; `0` = rollback), `CONTEXT_MAX_PROMPT_IMAGES` (16), `CHAT_UPLOAD_TTL_MS` (3600000).
+Từ 29/11 (context v2): `CONTEXT_LEDGER_ENABLED` (true; rollback), `CONTEXT_LEDGER_TRIGGER` (always \| cue), `CONTEXT_LEDGER_MAX_FACTS` (120), `CONTEXT_LEDGER_RENDER_ACTIVE` (40), `CONTEXT_LEDGER_RENDER_CHANGED` (15), `AUX_LEDGER_TIMEOUT_MS` (60000), `CONTEXT_REPLY_ENABLED` (true; rollback), `CONTEXT_REPLY_MAX_DEPTH` (8), `CONTEXT_MANIFEST_ENABLED` (true). Migration 010.
+Từ 29/11 (đợt coding): `CODE_WORKSPACE_ENABLED` (true; rollback), `CODE_WORKSPACE_MAX_FILES` (40), `CODE_FILE_MAX_CHARS` (60000), `CODE_FOCUS_MAX_CHARS` (24000), `CODE_STATE_WAIT_MS` (1500), `CODE_DEBUG_RENDER_ATTEMPTS` (10), `CODE_DEBUG_MAX_FAILED` (3), `AGENT_MAX_CODE_TOOL_CALLS` (8). Migration 011.
+Từ 29/11 (luồng Canvas): `CANVAS_CONTEXT_ENABLED` (false; cần `CONVERSATION_STORE_ENABLED=true` + `CHAT_API_TOKEN`).

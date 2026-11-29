@@ -7,7 +7,7 @@ import { ChatAnswer, ChatQuestion } from '../../application/interfaces/chat.inte
 import { DEFAULT_CHAT_LIMITS } from '../constants/chat.constants';
 import type { ChatLimits } from '../interfaces/chatLimits.interface';
 import { ChatAnswerDto } from '../dto/chat.dto';
-import { optionalString, parseHistory, parseImages, parseRefArtifactIds } from '../helpers/chat.helper';
+import { optionalString, parseHistory, parseImages, parseRefArtifactIds, parseReplyContext } from '../helpers/chat.helper';
 
 /** Shape validation of a `POST /api/chat` body; model rules are checked by ChatService. */
 /** `stagedImages`: the bytes of the body's `imageIds` (upload-first), resolved by the controller; they follow the inline ones. */
@@ -28,6 +28,7 @@ export function toChatQuestion(body: unknown, limits: ChatLimits = DEFAULT_CHAT_
   const images = [...inlineImages, ...stagedImages];
   const refArtifactIds = parseRefArtifactIds(raw.refArtifactIds);
   const conversationId = optionalString(raw.conversationId);
+  const replyContext = parseReplyContext(raw.contextMode, raw.replyToMessageId, conversationId);
   const rawQuestion = typeof raw.question === 'string' ? raw.question.trim() : '';
   const rawMode = optionalString(raw.mode)?.toLowerCase();
   const { question, essay } = parseEssayRequest(rawQuestion, rawMode);
@@ -44,6 +45,7 @@ export function toChatQuestion(body: unknown, limits: ChatLimits = DEFAULT_CHAT_
     stream: raw.stream === true,
     ...(conversationId ? { conversationId } : {}),
     ...(refArtifactIds.length ? { refArtifactIds } : {}),
+    ...replyContext,
   };
 }
 
@@ -82,7 +84,14 @@ export function toChatAnswerDto(chatAnswer: ChatAnswer, promptTrace?: PromptTrac
     fallbackReason: answer.fallbackReason ?? null,
     attempts: answer.attempts,
     durationMs,
-    ...(conversation ? { conversationId: conversation.conversationId, messageId: conversation.messageId, persisted: conversation.persisted, ...(conversation.artifacts ? { artifacts: conversation.artifacts } : {}) } : {}),
+    ...(conversation ? {
+      conversationId: conversation.conversationId, messageId: conversation.messageId,
+      ...(conversation.userMessageId ? { userMessageId: conversation.userMessageId } : {}),
+      persisted: conversation.persisted, ...(conversation.artifacts ? { artifacts: conversation.artifacts } : {}),
+      ...(conversation.workspaceRev !== undefined ? { workspaceRev: conversation.workspaceRev } : {}),
+      ...(conversation.codeFiles?.length ? { codeFiles: conversation.codeFiles } : {}),
+      ...(conversation.hintLevel !== undefined ? { hintLevel: conversation.hintLevel } : {}),
+    } : {}),
     sources,
     ...(answer.timings ? { timings: answer.timings } : {}),
     ...(essay ? { essay } : {}),

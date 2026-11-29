@@ -87,7 +87,7 @@ function snapshotOf(c: GoldenCase['conversation']): ConversationSnapshot {
   const messages: StoredMessage[] = Array.from({ length: c.turns * 2 }, (_, i) => ({
     id: `m${i + 1}`, seq: i + 1, role: i % 2 === 0 ? MessageRole.USER : MessageRole.ASSISTANT, kind: MessageKind.CHAT, text: `t${i + 1}`,
   }));
-  return { id: 'c', title: 't', summary: null, summaryUptoSeq: 0, state: {}, deletedAt: null, lastSeq: messages.length, messages, artifacts: all.filter((a) => keep.has(a.id)), artifactCount: all.length };
+  return { id: 'c', title: 't', summary: null, summaryUptoSeq: 0, state: {}, deletedAt: null, lastSeq: messages.length, messages, artifacts: all.filter((a) => keep.has(a.id)), artifactCount: all.length, ledger: null, ledgerUptoSeq: 0, workspace: null, workspaceRev: 0 };
 }
 
 const sorted = (xs: string[]) => [...xs].sort();

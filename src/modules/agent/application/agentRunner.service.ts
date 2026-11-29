@@ -58,8 +58,10 @@ export class AgentRunner {
     let pendingOutputs: ToolOutput[] = [];
 
     for (;;) {
-      const research = this.researchCalls(progress, tools);
+      const research = this.callsIn(ToolBudgetGroup.RESEARCH, progress, tools);
       const exhausted = this.exhaustedReason(research, startedAt);
+      // AGENT_MIN_TOOL_CALLS counts research + code calls: a coding turn that read the workspace may answer.
+      const looked = research + this.callsIn(ToolBudgetGroup.CODE, progress, tools);
       let streamedText = false;
       const onDelta = request.stream
         ? (text: string) => {
@@ -72,7 +74,7 @@ export class AgentRunner {
       request.stream?.progress?.({ stage: ProgressStage.ANSWERING });
       const turn = await session.next(pendingOutputs, {
         allowTools: exhausted === null,
-        requireTool: exhausted === null && research < this.budget.minToolCalls,
+        requireTool: exhausted === null && looked < this.budget.minToolCalls,
       }, onDelta);
       modelCalls++;
       usage = addUsage(usage, turn.usage);
@@ -99,17 +101,20 @@ export class AgentRunner {
   }
 
   /**
-   * Runs one turn's tool calls concurrently (every tool is read-only, so independent `search_vault` calls no
-   * longer wait for each other, 07 §3.5). Calls beyond their budget (research: AGENT_MAX_TOOL_CALLS, diagram:
-   * AGENT_MAX_DIAGRAM_VALIDATIONS) get the "budget exhausted" note. Steps, sources and outputs keep the order
+   * Runs one turn's tool calls concurrently (research tools are read-only, so independent `search_vault` calls no
+   * longer wait for each other, 07 §3.5; code tools stage into one request session that applies them in call order).
+   * Calls beyond their budget (research: AGENT_MAX_TOOL_CALLS, diagram: AGENT_MAX_DIAGRAM_VALIDATIONS, code:
+   * AGENT_MAX_CODE_TOOL_CALLS) get the "budget exhausted" note. Steps, sources and outputs keep the order
    * the model asked for.
    */
   private async runToolCalls(calls: ToolCall[], progress: RunProgress, startedAt: number, request: AgentRunRequest, tools: Map<string, AgentTool>): Promise<ToolOutput[]> {
-    const research = this.researchCalls(progress, tools);
+    const research = this.callsIn(ToolBudgetGroup.RESEARCH, progress, tools);
     const outOfTime = this.exhaustedReason(research, startedAt) !== null;
+    const remaining = (group: ToolBudgetGroup, max: number) => (outOfTime ? 0 : Math.max(0, max - this.callsIn(group, progress, tools)));
     const left: Record<ToolBudgetGroup, number> = {
-      [ToolBudgetGroup.RESEARCH]: outOfTime ? 0 : Math.max(0, this.budget.maxToolCalls - research),
-      [ToolBudgetGroup.DIAGRAM]: outOfTime ? 0 : Math.max(0, (this.budget.maxDiagramValidations ?? 0) - (progress.steps.length - research)),
+      [ToolBudgetGroup.RESEARCH]: remaining(ToolBudgetGroup.RESEARCH, this.budget.maxToolCalls),
+      [ToolBudgetGroup.DIAGRAM]: remaining(ToolBudgetGroup.DIAGRAM, this.budget.maxDiagramValidations ?? 0),
+      [ToolBudgetGroup.CODE]: remaining(ToolBudgetGroup.CODE, this.budget.maxCodeToolCalls ?? 0),
     };
     let index = progress.steps.length;
     const runs = calls.map((call) => {
@@ -138,9 +143,9 @@ export class AgentRunner {
     return this.budget.maxDurationMs;
   }
 
-  /** Steps that count against AGENT_MAX_TOOL_CALLS (everything except diagram validations). */
-  private researchCalls(progress: RunProgress, tools: Map<string, AgentTool>): number {
-    return progress.steps.filter((step) => groupOf(tools, step.tool) === ToolBudgetGroup.RESEARCH).length;
+  /** Steps that counted against one budget group (research = AGENT_MAX_TOOL_CALLS). */
+  private callsIn(group: ToolBudgetGroup, progress: RunProgress, tools: Map<string, AgentTool>): number {
+    return progress.steps.filter((step) => groupOf(tools, step.tool) === group).length;
   }
 
   private exhaustedReason(toolCalls: number, startedAt: number): AgentStopReason | null {

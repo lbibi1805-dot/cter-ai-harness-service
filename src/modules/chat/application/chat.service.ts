@@ -6,6 +6,7 @@ import { EssayRequestMode, EssayTrigger, detectEssayQuestion, type EssayDetails,
 import { UnsupportedModelError, perProvider, type AnswerStream, type ModelCatalog } from '../../ai';
 import { stripTrailingReferences } from '../../retrieval/application/citationPrompt.builder';
 import { fencePlantUmlBlocks } from '../../../shared/text';
+import { WORKSPACE_ANSWER_MODEL } from './constants/directAnswer.constants';
 import { buildAnswerSources } from './helpers/chatSources.helper';
 import { tokenUsage } from './helpers/chatTokens.helper';
 import { ChatServiceOptions, ChatStatus, ChatQuestion, ChatAnswer } from './interfaces/chat.interface';
@@ -63,6 +64,8 @@ export class ChatService {
           clientHistory: question.content.history ?? [],
           ...(question.refArtifactIds?.length ? { refArtifactIds: question.refArtifactIds } : {}),
           ...(essayAux ? { auxResolver: essayAux } : {}),
+          ...(question.contextMode ? { contextMode: question.contextMode } : {}),
+          ...(question.replyToMessageId ? { replyToMessageId: question.replyToMessageId } : {}),
         })
       : null;
     const content = turn?.content ?? question.content;
@@ -78,8 +81,13 @@ export class ChatService {
       },
     };
     const essay = essayOptions ? this.options.essay! : null;
+    // A workspace command (context v2 — 07 I9) has its answer already: no model call.
+    const direct = turn?.directAnswer;
+    if (direct !== undefined) timedStream?.delta(direct);
     // Essay Mode (15): its own pipeline instead of the answerer; agent mode is never combined with it.
-    const answer = essay && essayOptions
+    const answer = direct !== undefined
+      ? { ok: true as const, value: { text: direct, model: WORKSPACE_ANSWER_MODEL, attempts: 0, contexts: [], mode: AnswerMode.SINGLE_SHOT } as AnswerResult & { essay?: EssayDetails } }
+      : essay && essayOptions
       ? await attempt(() => essay.write({
         provider, model, content, label, options: essayOptions, stream: timedStream,
         ...(cacheKey ? { cacheKey } : {}),

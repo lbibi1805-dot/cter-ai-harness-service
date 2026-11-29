@@ -5,5 +5,7 @@ export const DEFAULT_AGENT_BUDGET: AgentBudget = {
   minToolCalls: 1,
   maxDurationMs: 180_000,
   maxDiagramValidations: 3,
+  // 8 = list + read 2–3 files + search + 1–2 patch attempts + record_attempt (07 §5.1).
+  maxCodeToolCalls: 8,
   maxToolResultChars: 6_000,
 };

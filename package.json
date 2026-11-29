@@ -23,6 +23,8 @@
     "eval:rules": "tsx scripts/eval-rules.ts",
     "eval:answers": "tsx scripts/eval-answers.ts",
     "eval:c4": "tsx scripts/eval-c4-design.ts",
+    "eval:ordering": "tsx scripts/eval-context-ordering.ts",
+    "replay:context": "tsx scripts/replay-context.ts",
     "prompts:legacy": "tsx scripts/generate-legacy-prompt.ts",
     "prompts:check": "tsx scripts/generate-legacy-prompt.ts --check"
   },

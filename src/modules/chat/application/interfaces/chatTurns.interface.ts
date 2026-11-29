@@ -1,5 +1,5 @@
 import type { ConversationTurn, PromptContent, PromptImage } from '../../../ai';
-import type { ConversationSnapshot, ResolvedRefs } from '../../../conversation-store';
+import type { ContextMode, ConversationSnapshot, ResolvedRefs } from '../../../conversation-store';
 import type { CitedChunk } from '../../../retrieval';
 import type { AgentTool } from '../../../agent/domain/interfaces/agentTool.interface';
 import type { AuxResolver } from '../../../context/domain/interfaces/artifactResolver.interface';
@@ -21,6 +21,10 @@ export interface ChatTurnInput {
    * also returns the essay analysis). Absent = the turn service's own resolver.
    */
   auxResolver?: AuxResolver;
+  /** `full` (default) or `reply` ("↩ Trả lời", planning 22/11 context v2 — 03). */
+  contextMode?: ContextMode;
+  /** The message the user replied to: required with `reply`, only stored as a link with `full`. */
+  replyToMessageId?: string;
 }
 
 /** What happened in the turn, for the message row (timings feed latency dashboards). */
@@ -43,10 +47,23 @@ export interface ChatTurnRecord {
   conversationId: string;
   /** Id of the assistant message. */
   messageId: string;
+  /** Id of the user message (the client can reply to either bubble). */
+  userMessageId?: string;
   /** False when the database write failed (the answer was still returned). */
   persisted: boolean;
   /** Artifacts written by this turn, with the `[A7]` alias the client shows on bubbles ("↩ Hỏi về cái này"). */
   artifacts?: TurnArtifactRef[];
+  /** Code workspace revision after this turn (context v2 — 07); absent when the turn was not a coding turn. */
+  workspaceRev?: number;
+  /** Workspace files this turn created or changed, with their new version (the client labels code blocks `path · vN`). */
+  codeFiles?: TurnCodeFile[];
+  /** `code.hint_level` (0–3) a coding turn was answered with; absent otherwise. */
+  hintLevel?: number;
+}
+
+export interface TurnCodeFile {
+  path: string;
+  version: number;
 }
 
 export interface TurnArtifactRef {
@@ -65,8 +82,13 @@ export interface PreparedChatTurn {
   resolvedRefs?: ResolvedRefs;
   /** The conversation read by `begin` (null for a new one): feeds the agent artifact tools. */
   snapshot?: ConversationSnapshot | null;
-  /** Agent mode: `list_artifacts` / `get_artifact` over this conversation (note 17 step 8). */
+  /** Agent mode: `list_artifacts` / `get_artifact` over this conversation (note 17 step 8) + the code tools of a coding turn. */
   agentTools?: AgentTool[];
+  /**
+   * A workspace command (`/state`, `/file`, `/forget`, `/bug close` — context v2 — 07 I9) answered without a model:
+   * the chat sends this text as the answer and records the turn through `finish`.
+   */
+  directAnswer?: string;
   finish(outcome: ChatTurnOutcome): Promise<ChatTurnRecord>;
 }
 

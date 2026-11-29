@@ -32,6 +32,9 @@ services:
       # ── Server-side conversations + context engineering (feature flag; enable after the smoke test) ──
       - key: CONVERSATION_STORE_ENABLED
         value: "false"
+      # Context engineering on the Canvas conversation poller (planning 22/11 context v2 — 08). Needs the store above + CHAT_API_TOKEN.
+      - key: CANVAS_CONTEXT_ENABLED
+        value: "false"
       - key: CONVERSATION_PURGE_DAYS
         value: 30
       - key: AUX_PROVIDER

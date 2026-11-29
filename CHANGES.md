@@ -1,3 +1,96 @@
+# Thay đổi: Context v2 trên luồng Canvas (poller `[CFH:REQUEST]`) (29/11/2026)
+
+> Trạng thái: **chưa commit** · Plan: `planning/planning-22112026-context-engineering-v2/08-canvas-flow` · Entry **không đổi**: client vẫn đăng REQUEST lên Canvas, backend vẫn poll
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | `ConversationPoller` trả lời bằng cùng pipeline với `/api/chat` khi bật `CANVAS_CONTEXT_ENABLED`: `turns.begin` → model (hoặc trả lời thẳng lệnh `/state /file /forget /bug`) → `addReply` → `turn.finish` | Trước đây prompt chỉ có câu hỏi + đính kèm. Giờ có `[Tn]`, Fact Ledger, artifact, compaction, code workspace, tool code (agent mode), manifest |
+| 2 | Hội thoại server = UUID v5 của `canvas:{account index}:{conversation id}` (`canvasConversationUuid`) | Tất định, không cần client gửi thêm gì |
+| 3 | Lượt đầu của một hội thoại Canvas đã có trước: seed history bằng các cặp REQUEST/REPLY `done` trên Canvas (`answeredTurnsBefore`) | Ghép cặp dùng chung `matchReplies` với `findPendingRequests` (hành vi cũ giữ nguyên, 82 test cũ xanh) |
+| 4 | `begin` lỗi / hội thoại đã xoá mềm trên server ⇒ trả lời như cũ; post reply lỗi ⇒ không ghi turn (retry trả lời 1 lần) | Không bao giờ mất request Canvas |
+| 5 | Sửa lỗi `renderWorkspace`: file không có trong thứ tự focus không được liệt kê (làm `/state` trả danh sách file rỗng, cả trên `/api/chat`) | I5 "không cắt im lặng"; thêm assertion vào test flow |
+| 6 | `render.yaml`, `.env.example`: `CANVAS_CONTEXT_ENABLED` | |
+
+**Biến môi trường mới:** `CANVAS_CONTEXT_ENABLED` (mặc định `false`). Cần kèm `CONVERSATION_STORE_ENABLED=true` + `CHAT_API_TOKEN` (store chỉ bật khi có token) + Neon (`VAULT_STORAGE_PROVIDER=postgres-r2`, `DATABASE_URL`). Thiếu store ⇒ log `warn`, Canvas vẫn trả lời như cũ.
+
+**Chi phí:** mỗi request Canvas được trả lời = 1 read + 1 transaction Neon (+ ghi ledger nền). Tick poll không có request = **0 query** (có test).
+
+**Kiểm thử:** `tests/unit/modules/conversation/application/canvasContext.test.ts` (7). Toàn bộ suite **1118/1118**.
+
+---
+
+# Thay đổi: Context v2 — đợt coding C0–C6 (Code Workspace, tool agentic, Debug Journal) (29/11/2026)
+
+> Trạng thái: **chưa commit** · Plan: `planning/planning-22112026-context-engineering-v2/07-coding-workspace-agentic-flow` + `planning/planning-22112026-context-engineering-v2/06-implementation-plan` · Làm **trước** điều kiện "P5 chạy ổn trên dev" theo yêu cầu người dùng (29/11) · Q5–Q9 theo mặc định đề xuất · Handoff: `planning/planning-22112026-context-engineering-v2/handoff/01-prod-rollout`
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | **C1 — store**: migration **011** (`conversations.workspace` JSONB, `workspace_rev`), `ArtifactKind.CODE_FILE` (mỗi version 1 row: `{path, language, code, baseVersion, origin}`), `MessageKind.WORKSPACE`; `TurnWrite.workspace` ghi **trong cùng transaction** của turn (`WHERE workspace_rev = expected`); `load` thêm 1 nhánh UNION lấy **bản hiện hành** của mọi file workspace (vẫn 1 query) | Q6: `data_json` + trần `CODE_FILE_MAX_CHARS`, tách 011. Q8: theo conversation |
+| 2 | **Domain** `context/domain/codeWorkspace.ts` (thuần): `applyPatch` (SEARCH/REPLACE khớp **đúng 1 lần**, I2), `commitWorkspace` (patch chỉ trên version hiện hành, 1 version mới/path/turn, dedupe theo hash, giới hạn file/kích thước, kiểm ngoặc — Q7 bước 1), `renderWorkspace` (bậc nguyên văn → outline → index + dòng `⚠ Đã rút gọn`, I5), `selectFocus` (tất định), Debug Journal append-only (I6: report của người dùng quyết định attempt `failed`/`partial`/`fixed`; patch khi có bug mở mà không ghi attempt ⇒ tự tạo attempt pending), Task Plan | fast-check: patch áp được ⇔ khớp 1 lần |
+| 3 | **Intake** `context/domain/codeIntake.ts`: code block `path=`/`base=vN`/SEARCH-REPLACE, chữ ký lỗi (`codeErrorSignatures.constants.ts`: Invalid hook call, Too many re-renders, provider, key, hydration, import, TS…), `package.json` ⇒ op ledger `code.framework=react@18.3.1` (tất định, có evidence), "chạy được rồi" ⇒ fixed, intent `code_guide` bằng rule, lệnh `/state /file /forget /bug`, `withCodeRefs` cho compaction (I1: code ⇒ `⟦file path vN⟧`) | Intent đặt ở **context** (không ở `routing` như 05 ghi): `routing` đã import `context`, đặt ngược sẽ vòng phụ thuộc |
+| 4 | **C2 — prompt** lớp **⑤''** sau ⑤' (tail, ngoài prefix cache): `skill.code.guide` (+ `skill.code.debug` khi có bug mở, `skill.code.review` khi xin review, `domain.react` khi stack React) + `## WORKSPACE (rev N, cập nhật Tn)` | 4 file mới trong `prompts/` (không static) — `promptVersion` **không đổi** (`68c8fcc0e616`) |
+| 5 | **C3/I4**: lượt mới của cùng conversation chờ job nền (ledger) tối đa `CODE_STATE_WAIT_MS`; quá hạn ⇒ dòng `(state đến Tk … chưa xử lý xong)` + manifest `stillRunning`, `waitedMs` | File code commit đồng bộ nên không bao giờ trễ (I3) |
+| 6 | **C4 — agent**: tool `list_files`, `read_file`, `search_workspace`, `propose_patch`, `record_attempt`, `update_plan` (`context/infrastructure/agentTools/codeTools.ts`, `ToolBudgetGroup.CODE`, budget `AGENT_MAX_CODE_TOOL_CALLS`); `CodeWorkspaceSession` **stage** thay đổi, kiểm patch ngay để model đọc lỗi và thử lại; commit trong `finish` | `AgentRunner` đếm budget theo nhóm; `AGENT_MIN_TOOL_CALLS` tính cả lần gọi tool code. Mức gợi ý < L3 (`code.hint_level`) ⇒ không có `propose_patch` |
+| 7 | **Single-shot fallback**: khối ```` ```lang path=… base=vN ```` (cả file hoặc SEARCH/REPLACE) trong câu trả lời được parse và commit như tool; sai base / khớp ≠ 1 / vỡ ngoặc ⇒ **từ chối**, ghi `manifest.workspace.rejected` + log `warn` | Không bao giờ có version hỏng |
+| 8 | **API**: response/`done` thêm `workspaceRev`, `codeFiles[{path, version}]`, `hintLevel`; lệnh `/state`, `/file <path>`, `/forget <path>`, `/bug close <id>` trả lời **không gọi model** (`PreparedChatTurn.directAnswer`), ghi turn kind `workspace` (ngoài history + ledger) | `/forget`, `/bug close` tăng `workspace_rev` |
+| 9 | **Manifest** thêm `intent`, `workspace {rev, focus, outline, omitted, committed, rejected}`, `stillRunning`; log `[context] code_guide full T6 rev=2 focus=1 outline=0 omitted=0 …`; replay dựng lại turn coding (ghi chú khi workspace đã đổi rev) | |
+| 10 | `LEDGER_SYSTEM` thêm key `code.*` + quy đổi mức gợi ý L0–L3 | |
+| 11 | **C0 — eval**: offline `tests/unit/modules/context/codeWorkspaceFlow.test.ts` (E1–E9 + lệnh + replay, `AgentRunner` thật + model kịch bản trên PGlite); live `evals/golden/coding.jsonl` qua `npm run eval:ordering -- --set coding` (thêm `must_exclude`) | Live **chưa chạy** (không có harness dev) |
+
+**Biến môi trường mới** (đều có mặc định, không secret; in trong `GET /api/config`):
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `CODE_WORKSPACE_ENABLED` | `true` | `false` ⇒ không intent coding, không workspace, không tool code (rollback); lệnh `/state`… đi như câu hỏi thường |
+| `CODE_WORKSPACE_MAX_FILES` | `40` | Số path tối đa |
+| `CODE_FILE_MAX_CHARS` | `60000` | Trần một file (lớn hơn ⇒ từ chối, có lý do) |
+| `CODE_FOCUS_MAX_CHARS` | `24000` | Tổng nguyên văn file focus trong prompt (outline dùng thêm ≤ 25%) |
+| `CODE_STATE_WAIT_MS` | `1500` | Chờ job nền trước khi dựng turn (I4) |
+| `CODE_DEBUG_RENDER_ATTEMPTS` | `10` | Attempt mới nhất render mỗi bug mở |
+| `CODE_DEBUG_MAX_FAILED` | `3` | Số lần ❌ trước khi bảo model hỏi thêm thông tin |
+| `AGENT_MAX_CODE_TOOL_CALLS` | `8` | Budget tool nhóm CODE (tách khỏi `AGENT_MAX_TOOL_CALLS`) |
+
+**Kiểm thử:** thêm `codeWorkspace.test.ts` (12, có fast-check), `codeIntake.test.ts` (5), `codeWorkspaceFlow.test.ts` (12, E2E), 1 test budget CODE trong `agentRunner.service.test.ts`. Toàn bộ suite **1111/1111**; `tsc`, `npm run build`, `prompts:check` sạch.
+
+---
+
+# Thay đổi: Context Engineering v2 — 2 mode `full`/`reply`, `[Tn]`, Fact Ledger, Context Manifest (29/11/2026)
+
+> Trạng thái: **chưa commit** · Plan: `planning/planning-22112026-context-engineering-v2` (P0–P5; đợt coding C0–C6 chưa làm) · Handoff prod: `planning/planning-22112026-context-engineering-v2/handoff/01-prod-rollout.md`
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | **P1 — nhãn turn**: mọi message trong history mang `[Tn] ` (Tn = ⌈seq/2⌉), summary mở đầu bằng `[T1–Tk]`, khối ⑤' kết thúc bằng `[Tn] = câu hỏi hiện tại`. `prompts/policies/conversation.md` **1.1.0** thêm mục `ORDER AND CHANGES` ("turn sau thắng turn trước") | Câu hỏi (`textContent`) **không** bị sửa (orchestrator tách câu theo nó). `system-prompt.md` tạo lại → test `promptSources` hết đỏ (đỏ sẵn trên `main`) |
+| 2 | **P2 — Fact Ledger** (`context/domain/factLedger.ts`): fact append-only `F1…` có `turn`, `kind`, `source`, `status` (`active`/`superseded`/`retracted`), `supersededBy`. Aux model (prompt `LEDGER_SYSTEM`) chỉ **đề xuất** `ADD/SUPERSEDE/RETRACT/NOOP`; domain áp tất định + kiểm từng op (target tồn tại & active; assistant chỉ tạo `proposal`, không sửa fact của user; hypothesis không thay decision) | Job nền `ContextJobs.updateLedger` sau mỗi turn (cả `/c4`), khoá theo conversation, đọc từ `ledger_upto_seq`, ghi optimistic. Lỗi/JSON hỏng ⇒ chỉ thiếu ledger, câu trả lời không ảnh hưởng |
+| 3 | Khối ⑤' `## CONVERSATION STATE (mới nhất thắng)` — `### Hiện hành` / `### Đã thay đổi` — đặt ở tail **sau registry, trước JIT** (cả layout V1 lẫn V2; không bao giờ ở system prompt ⇒ prefix ① không đổi) | `layoutConversationMemory` nhận layer `state` |
+| 4 | Compaction: `SUMMARY_SYSTEM` thêm mục **🔄 Đã thay đổi** + ghi `(Tn)`; input thêm `LEDGER (authoritative)`; transcript dùng nhãn `[Tn]`; hậu kiểm `ensureLedgerConsistency` (summary còn nhắc lựa chọn cũ mà thiếu dòng 🔄 ⇒ tự thêm, không gọi LLM lần 2) | `compactIfNeeded(..., ledger?)` — tham số mới optional, luồng C4 giữ nguyên |
+| 5 | **P2.5 — Context Manifest**: mỗi câu trả lời lưu `messages.context_manifest` (mode, layout, turn, `promptHash`, `prefixHash`, layer + token ước lượng + id fact/artifact, `ledger.uptoSeq`, `staleState`, reply chain) + 1 log `[context] full T6 hist=8 ledger=3/1 upto=10 tokens≈2.1k prompt=… (conv …)` | Không lưu text prompt. Ghi cùng transaction của turn (không thêm query) |
+| 6 | `ContextReplayService` + `npm run replay:context -- <conversationId> <messageId> [--prompt]`: dựng lại prompt từ DB (ledger "as of" `uptoSeq` — chính xác nhờ append-only) và so `promptHash` | Chỉ đọc (2 SELECT). Chỉ trỏ Neon **dev** |
+| 7 | **P3 — API** `POST /api/chat`: body `contextMode` (`full` mặc định \| `reply`), `replyToMessageId` (UUID; bắt buộc với `reply`, cần `conversationId`). Response/`done` thêm `userMessageId` | `reply` ⇒ history = chuỗi tổ tiên (`domain/replyChain.ts`: cặp user+assistant mỗi turn, chống vòng, ≤ `CONTEXT_REPLY_MAX_DEPTH`), không summary; ledger của **cả** conversation (Q2). Tin ngoài cửa sổ snapshot ⇒ `loadMessagesByIds` (1 query, chỉ mode reply). Tin của conversation khác ⇒ **400**, không rò dữ liệu. Client cũ không gửi gì ⇒ y như trước |
+| 8 | `conversation-store`: migration **010** (`messages.reply_to_message_id`, `context_mode`, `context_manifest`; `conversations.ledger`, `ledger_upto_seq`), port `saveLedger` (optimistic) + `loadMessagesByIds`; `GET /api/conversations/:id` message thêm `replyToMessageId`, `contextMode`, `contextManifest` | INSERT tự bỏ `reply_to` trỏ sang conversation khác (phòng thủ 2 lớp). `ContextMode` đặt ở `conversation-store` (thuộc tính lưu của message; context import từ đó — tránh phụ thuộc vòng) |
+| 9 | **P0/P5 — eval**: `evals/golden/context-ordering.jsonl` (15 case, 11 nhóm theo 04 §7) · nửa offline `tests/unit/modules/context/contextOrdering.golden.test.ts` (chạy trong `npm test`) · nửa live `npm run eval:ordering [-- --label baseline]` (cần harness dev) | Live **chưa chạy** (không có harness dev đang chạy) — xem handoff |
+| 10 | Dọn theo rules trong vùng sửa: `JitSection/JitAmbiguity/JitSelection` (từ `contextAssembler.ts`), `StoredRow` (turn service), `MemoryConversation` (in-memory store) chuyển vào `interfaces/` | Không đổi hành vi |
+
+**Biến môi trường mới** (đều có mặc định, không secret; in trong `GET /api/config`):
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `CONTEXT_LEDGER_ENABLED` | `true` | `false` ⇒ không job, không render fact (rollback) |
+| `CONTEXT_LEDGER_TRIGGER` | `always` | `cue` = chỉ gọi aux khi có từ khoá thay đổi (`dùng`, `không`, `đổi`, `actually`…) |
+| `CONTEXT_LEDGER_MAX_FACTS` | `120` | Vượt ⇒ fact không còn hiệu lực cũ nhất thành dòng archive; fact active không bao giờ bị cắt |
+| `CONTEXT_LEDGER_RENDER_ACTIVE` | `40` | Dòng "Hiện hành" tối đa trong prompt |
+| `CONTEXT_LEDGER_RENDER_CHANGED` | `15` | Dòng "Đã thay đổi" tối đa |
+| `AUX_LEDGER_TIMEOUT_MS` | `60000` | Timeout lời gọi aux của ledger (bằng compaction) |
+| `CONTEXT_REPLY_ENABLED` | `true` | `false` ⇒ `reply` được trả lời như `full` (liên kết vẫn lưu) |
+| `CONTEXT_REPLY_MAX_DEPTH` | `8` | Số turn tối đa của chuỗi reply |
+| `CONTEXT_MANIFEST_ENABLED` | `true` | Ghi manifest + log `[context]` |
+
+**Chi phí:** +1 lời gọi aux (model phụ) mỗi turn có chữ của user (`always`) và +1 câu `UPDATE conversations SET ledger…` **chạy nền ngay sau turn khi Neon còn thức** (không thêm lần đánh thức; test budget: 3 round-trip với ledger bật, 2 khi tắt). Mode `reply` có thể thêm 1 SELECT khi tổ tiên đã ra ngoài cửa sổ.
+
+**Kiểm thử:** 9 file test mới (Fact Ledger + fast-check, reply chain, manifest, assembler v2, E2E trên PGlite, store contract v2 cho cả 2 store, mapper, config, golden ordering). Toàn bộ suite **1081/1081** (trước: 1012/1013); `tsc` + `npm run build` + `npm run prompts:check` sạch. Fast-check tìm ra 1 lỗi thật (op có statement toàn khoảng trắng lọt qua `applyLedgerOps`) — đã sửa.
+
+---
+
 # Thay đổi: nút chụp từ client qua hàng đợi trigger (28/11/2026 — prototype)
 
 > Trạng thái: **chưa commit** · Luồng: `cter-capture-client` (nút) → `POST /api/captures/trigger` → `cter-ldb-capture` poll `GET /api/captures/trigger/pending` → chụp + upload → client đọc `/api/captures/view`. `Ctrl+M` vẫn là fallback.

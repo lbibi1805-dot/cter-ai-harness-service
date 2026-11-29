@@ -1,5 +1,7 @@
 import type { CanvasAccountConfig } from '../../../../shared/canvas/interfaces/canvasAccount.interface';
 import type { ConversationGateway } from '../../domain/interfaces/canvasConversation.port';
+import type { ChatTurns } from '../../../chat';
+import type { ConversationMessage } from '../../domain/interfaces/conversationMessage.interface';
 import { PendingConversationRequest } from '../../domain/interfaces/pendingRequests.interface';
 
 export interface ConversationPollerDeps {
@@ -7,6 +9,8 @@ export interface ConversationPollerDeps {
   now?: () => number;
   /** CANVAS_DEADLINE_MS: the AI chain of one request (absent = the invocation default, CHAT_DEADLINE_MS). */
   deadlineMs?: number;
+  /** CANVAS_CONTEXT_ENABLED (context v2 — 08): server-side memory for Canvas conversations; absent = stateless, as before. */
+  turns?: ChatTurns;
 }
 
 export interface CachedSettings {
@@ -22,4 +26,6 @@ export interface RequestTask {
   client: ConversationGateway;
   /** Processing-state key (also used as its "file name"). */
   key: string;
+  /** Every message of the Canvas conversation (history seed of its first server-side turn). */
+  messages: ConversationMessage[];
 }

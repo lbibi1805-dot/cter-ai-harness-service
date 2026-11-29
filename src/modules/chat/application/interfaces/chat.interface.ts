@@ -3,6 +3,7 @@ import type { EssayAnalysisSource, EssayAnswer, EssayDetails, EssayRequest, Essa
 import type { ChatTurnRecord, ChatTurns } from './chatTurns.interface';
 import type { AnswerMode, AnswerResult } from '../../../agent/domain';
 import { type AIProvider, type PerProvider, type PromptContent } from '../../../ai';
+import type { ContextMode } from '../../../conversation-store';
 
 export interface ChatQuestion {
   provider: AIProvider;
@@ -19,6 +20,10 @@ export interface ChatQuestion {
   refArtifactIds?: string[];
   /** Essay Mode requested (`mode: "essay"` or a `/essay` question, already stripped from `content.textContent`). */
   essay?: EssayRequestOptions;
+  /** `full` (default, absent) or `reply` (planning 22/11 context v2 — 03). */
+  contextMode?: ContextMode;
+  /** "↩ Trả lời": the message replied to (UUID; required with `reply`). */
+  replyToMessageId?: string;
 }
 
 /** One document the answer drew on, shown collapsed under the bubble ("📚 N nguồn"). */

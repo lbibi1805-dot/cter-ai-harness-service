@@ -9,6 +9,7 @@ import type {
   PendingWorkflow,
   PinnedArtifactsOptions,
   RenamedConversation,
+  StoredMessage,
   TurnWrite,
 } from './interfaces/conversation.interface';
 
@@ -50,6 +51,16 @@ export interface ConversationStore {
   enrichArtifacts(updates: ArtifactEnrichment[]): Promise<void>;
   /** Rolling summary; false when another compaction moved `summary_upto_seq` first. */
   saveSummary(id: string, summary: string, uptoSeq: number, expectedUptoSeq: number): Promise<boolean>;
+  /**
+   * Fact Ledger write (optimistic, like `saveSummary`): false when another job moved `ledger_upto_seq` first.
+   * `ledger` is opaque JSON for the store.
+   */
+  saveLedger(id: string, ledger: unknown, uptoSeq: number, expectedUptoSeq: number): Promise<boolean>;
+  /**
+   * Messages of one conversation by id, each with the other message of its turn (same `ceil(seq / 2)`), oldest
+   * first — reply chains reaching before the snapshot window. Ids of another conversation are never returned.
+   */
+  loadMessagesByIds(conversationId: string, ids: string[]): Promise<StoredMessage[]>;
   /** Sets (or clears with null) one state key, creating the conversation when needed. */
   setState(id: string, key: string, value: Record<string, unknown> | null, title: string): Promise<void>;
   /** Atomically removes and returns the pending workflow whose `value.id` matches. */

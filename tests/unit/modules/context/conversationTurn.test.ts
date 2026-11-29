@@ -72,8 +72,8 @@ describe('chat with server-side memory (notes 03 + 04)', () => {
 
     await c.ask('mutex là gì', id);
     expect(c.seen[1].history).toEqual([
-      { role: 'user', text: 'Đây là đề\n[ảnh đính kèm: A1 — Đề bài hệ thống đặt vé, 5 NFR]' },
-      { role: 'assistant', text: 'answer 1' },
+      { role: 'user', text: '[T1] Đây là đề\n[ảnh đính kèm: A1 — Đề bài hệ thống đặt vé, 5 NFR]' },
+      { role: 'assistant', text: '[T1] answer 1' },
     ]);
     // Layout V2 (default): the registry is in the tail (before the JIT artifacts), never in the system prompt.
     expect(c.seen[1].memory).toBeUndefined();
@@ -107,8 +107,8 @@ describe('chat with server-side memory (notes 03 + 04)', () => {
     expect(t4.imageBuffers).toHaveLength(1);
   });
 
-  it('budget: a turn on an existing conversation = 2 database round-trips (1 read + 1 transaction)', async () => {
-    const c = makeChat(store);
+  it('budget: a turn on an existing conversation = 2 database round-trips (1 read + 1 transaction) with the ledger off', async () => {
+    const c = makeChat(store, { ...DEFAULT_CONTEXT_SETTINGS, ledger: { ...DEFAULT_CONTEXT_SETTINGS.ledger, enabled: false } });
     const id = (await c.ask('q1')).conversation!.conversationId;      // schema + maintenance happen here
     await c.ask('q2', id);
     pg.resetCounters();
@@ -118,6 +118,16 @@ describe('chat with server-side memory (notes 03 + 04)', () => {
     pg.resetCounters();
     await c.ask('new conversation');                                         // no id: nothing to read
     expect(pg.roundTrips).toBe(1);
+  });
+
+  it('budget with the Fact Ledger on: + 1 background ledger write while the DB is still awake (no extra read)', async () => {
+    const c = makeChat(store);
+    const id = (await c.ask('q1')).conversation!.conversationId;
+    await c.ask('q2', id);
+    pg.resetCounters();
+    await c.ask('q3', id);
+    expect(pg.roundTrips).toBe(3);
+    expect(pg.statements.filter((s) => s.startsWith('UPDATE conversations SET ledger'))).toHaveLength(1);
   });
 
   it('a soft-deleted conversation answers 404; an unknown id simply starts with that id', async () => {
@@ -160,8 +170,8 @@ describe('chat with server-side memory (notes 03 + 04)', () => {
     // Layout V2: the summary is the first history turn (+ a static ack), then the verbatim turns.
     expect(last.memory).toBeUndefined();
     expect(last.history![0].role).toBe('user');
-    expect(last.history![0].text.startsWith('[SUMMARY OF EARLIER TURNS]\n🎯 Mục tiêu')).toBe(true);
-    expect(last.history!.slice(1).map((t) => t.text)).toEqual(['Đã nắm phần tóm tắt các turn trước.', 'câu 3', 'answer 3', 'câu 4', 'answer 4']);
+    expect(last.history![0].text.startsWith('[SUMMARY OF EARLIER TURNS]\n[T1–T2]\n🎯 Mục tiêu')).toBe(true);
+    expect(last.history!.slice(1).map((t) => t.text)).toEqual(['Đã nắm phần tóm tắt các turn trước.', '[T3] câu 3', '[T3] answer 3', '[T4] câu 4', '[T4] answer 4']);
     expect(c.aux.calls.filter((call) => call.system.includes('compact'))).toHaveLength(1);
   });
 });

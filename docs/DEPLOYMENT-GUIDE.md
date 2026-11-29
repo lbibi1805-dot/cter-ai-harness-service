@@ -172,12 +172,24 @@ Dùng chung `CHAT_API_TOKEN` với `/api/chat` (không có token → 503). Rule 
 | `ARTIFACT_RESOLVER_MODE` | `rules+aux` | `off` (hành vi cũ) \| `rules` \| `rules+aux` |
 | `ARTIFACT_RESOLVER_MIN_SCORE`, `ARTIFACT_RESOLVER_MARGIN`, `ARTIFACT_RESOLVER_AUX_TIMEOUT_MS` | `2.5`, `1.0`, `1500` | Ngưỡng chọn artifact; aux cũng là Intent Router của `/api/c4` |
 | `CONTEXT_PINNED_KINDS` | `c4_spec,problem_brief,design_review,design_note` | Kind luôn có trong registry (≤ 60) |
+| `CONTEXT_LEDGER_ENABLED` | `true` | (29/11, context v2) Fact Ledger: trích fact sau mỗi turn + khối "CONVERSATION STATE". `false` = rollback |
+| `CONTEXT_LEDGER_TRIGGER` | `always` | `cue` = chỉ gọi aux khi có từ khoá thay đổi (rẻ hơn) |
+| `CONTEXT_LEDGER_MAX_FACTS`, `CONTEXT_LEDGER_RENDER_ACTIVE`, `CONTEXT_LEDGER_RENDER_CHANGED` | `120`, `40`, `15` | Trần lưu / dòng "Hiện hành" / dòng "Đã thay đổi" trong prompt |
+| `AUX_LEDGER_TIMEOUT_MS` | `60000` | Timeout aux trích ledger (nền) |
+| `CONTEXT_REPLY_ENABLED`, `CONTEXT_REPLY_MAX_DEPTH` | `true`, `8` | Mode `reply` (↩ Trả lời); `false` = trả lời như `full` (rollback) |
+| `CONTEXT_MANIFEST_ENABLED` | `true` | `messages.context_manifest` + log `[context]`; replay: `npm run replay:context` (Neon dev) |
+| `CANVAS_CONTEXT_ENABLED` | `false` | (29/11) Poller Canvas dùng bộ nhớ server (history `[Tn]`, ledger, workspace) như `/api/chat`; cần `CONVERSATION_STORE_ENABLED=true` + `CHAT_API_TOKEN`. Entry vẫn qua Canvas |
+| `CODE_WORKSPACE_ENABLED` | `true` | (29/11, đợt coding) Code workspace: intent coding, lớp WORKSPACE, tool code, lệnh `/state`… `false` = rollback |
+| `CODE_WORKSPACE_MAX_FILES`, `CODE_FILE_MAX_CHARS`, `CODE_FOCUS_MAX_CHARS` | `40`, `60000`, `24000` | Số file / cỡ 1 file / nguyên văn tối đa trong prompt |
+| `CODE_STATE_WAIT_MS` | `1500` | Chờ job nền của conversation trước khi dựng turn |
+| `CODE_DEBUG_RENDER_ATTEMPTS`, `CODE_DEBUG_MAX_FAILED` | `10`, `3` | Attempt hiển thị mỗi bug / số lần ❌ trước khi bảo model hỏi thêm |
+| `AGENT_MAX_CODE_TOOL_CALLS` | `8` | Budget tool code của agent (tách khỏi `AGENT_MAX_TOOL_CALLS`) |
 | `ESSAY_MODE_ENABLED` | `false` | Chỉ bật bộ **tự nhận diện** "(N điểm)"; `/essay` và `mode:"essay"` luôn chạy. Cần Pinecone |
 | `ESSAY_MAX_CHUNKS`, `ESSAY_WORDS_PER_POINT` | `12`, `175` | |
 | `ESSAY_SELF_CHECK`, `ESSAY_THINKING_LEVEL` | `false`, `low` | Self-check luôn chạy với `/essay strict` |
 | `ESSAY_ANALYSIS_TIMEOUT_MS`, `ESSAY_SELF_CHECK_TIMEOUT_MS` | `6000`, `20000` | Phân tích đề gộp vào call aux router: timeout = max(`ARTIFACT_RESOLVER_AUX_TIMEOUT_MS`, `ESSAY_ANALYSIS_TIMEOUT_MS`) |
 
-**Rollback không cần deploy:** `PROMPT_REGISTRY_ENABLED=false`, `PROMPT_CACHE_LAYOUT=v1`, `ARTIFACT_RESOLVER_MODE=off`, `HYBRID_SEARCH_ENABLED=false`, `CONTEXT_HOT_WINDOW_TURNS=0`.
+**Rollback không cần deploy:** `PROMPT_REGISTRY_ENABLED=false`, `PROMPT_CACHE_LAYOUT=v1`, `ARTIFACT_RESOLVER_MODE=off`, `HYBRID_SEARCH_ENABLED=false`, `CONTEXT_HOT_WINDOW_TURNS=0`, `CONTEXT_LEDGER_ENABLED=false`, `CONTEXT_REPLY_ENABLED=false`, `CODE_WORKSPACE_ENABLED=false`, `CANVAS_CONTEXT_ENABLED=false`. Migration 010/011 (cột mới nullable/có default) để nguyên khi rollback code.
 
 **`MODEL_FALLBACK_GEMINI`**: mặc định mới `gemini-3.5-flash,gemini-3.1-flash-lite` — `gemini-2.5-flash-lite` trả 404 cho key mới; nếu Render/`.env` đang đặt tay giá trị cũ thì xoá model này. Cột của migration 007/008 để nguyên (code cũ bỏ qua).
 

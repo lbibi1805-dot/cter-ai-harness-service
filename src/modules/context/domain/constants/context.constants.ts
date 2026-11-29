@@ -1,7 +1,10 @@
 import { DEFAULT_PROMPT_CACHE_LAYOUT } from '../../../ai/domain/constants/promptLayers.constants';
 import { ArtifactKind } from '../../../conversation-store';
 import type { ContextSettings } from '../interfaces/context.interface';
+import type { ReplySettings } from '../interfaces/replyChain.interface';
 import { DEFAULT_RESOLVER_SETTINGS } from './artifactResolver.constants';
+import { DEFAULT_CODE_SETTINGS } from './codeWorkspace.constants';
+import { DEFAULT_LEDGER_SETTINGS } from './factLedger.constants';
 
 /** CONTEXT_PINNED_KINDS default: design kinds always loaded, outside the newest-N window (note 17 §4). */
 export const DEFAULT_PINNED_KINDS: readonly ArtifactKind[] = [
@@ -23,6 +26,9 @@ export const HOT_WINDOW_MAX_IMAGES_PER_TURN = 3;
 /** JIT line for a picked image that is already in place in the history (hot window), so it is not re-attached. */
 export const HOT_WINDOW_IN_HISTORY_NOTE = 'already shown in place in the conversation above (not re-attached)';
 
+/** CONTEXT_REPLY_* defaults (03 §3): 8 turns ≈ the longest reply chain seen in a design discussion, far under the history cap. */
+export const DEFAULT_REPLY_SETTINGS: ReplySettings = { enabled: true, maxDepth: 8 };
+
 export const DEFAULT_CONTEXT_SETTINGS: ContextSettings = {
   keepRecentTurns: 6,
   compactThresholdTokens: 12_000,
@@ -39,7 +45,21 @@ export const DEFAULT_CONTEXT_SETTINGS: ContextSettings = {
   promptLayout: DEFAULT_PROMPT_CACHE_LAYOUT,
   hotWindowTurns: DEFAULT_HOT_WINDOW_TURNS,
   maxPromptImages: DEFAULT_MAX_PROMPT_IMAGES,
+  ledger: DEFAULT_LEDGER_SETTINGS,
+  reply: DEFAULT_REPLY_SETTINGS,
+  manifestEnabled: true,
+  code: DEFAULT_CODE_SETTINGS,
 };
+
+/** `[T5]`: chronological turn label on every history message (04 §3). */
+export function turnLabel(turn: number): string {
+  return `[T${turn}]`;
+}
+
+/** First line of the summary: the turns it covers. */
+export function summaryRangeLabel(lastTurn: number): string {
+  return lastTurn > 1 ? `[T1–T${lastTurn}]` : '[T1]';
+}
 
 /** Rough token estimate (same ratio as the chunker). */
 export const CHARS_PER_TOKEN = 4;

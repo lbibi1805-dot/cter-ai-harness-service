@@ -1,6 +1,6 @@
 import type { AnswerCompletenessDetails } from '../../../agent/domain';
 import type { EssayDetails } from '../../../essay';
-import type { TurnArtifactRef } from '../../application/interfaces/chatTurns.interface';
+import type { TurnArtifactRef, TurnCodeFile } from '../../application/interfaces/chatTurns.interface';
 import { AnswerMode, type AnswerResult } from '../../../agent/domain';
 import { type AIProvider, type AnswerTimings } from '../../../ai';
 import type { CitedChunk } from '../../../retrieval';
@@ -32,7 +32,16 @@ export interface ChatAnswerDto {
   durationMs: number;
   /** Server-side conversation (when the store is enabled): send it back with the next question. */
   conversationId?: string;
+  /** Assistant message id (bubble of the answer: "↩ Trả lời" target). */
   messageId?: string;
+  /** User message id of the question (planning 22/11 context v2 — 03 §4.1). */
+  userMessageId?: string;
+  /** Code workspace revision after this turn (07); absent for non-coding turns. */
+  workspaceRev?: number;
+  /** Workspace files created/changed by this turn with their new version (`path · vN` on code blocks). */
+  codeFiles?: TurnCodeFile[];
+  /** Hint level 0–3 of a coding turn (05 §1: L0 concepts … L3 full code). */
+  hintLevel?: number;
   persisted?: boolean;
   /** Artifacts this turn created (`[A7]` aliases for "↩ Hỏi về cái này"). */
   artifacts?: TurnArtifactRef[];

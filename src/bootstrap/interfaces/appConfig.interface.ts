@@ -21,6 +21,11 @@ import type { PromptRegistry } from '../../modules/prompts';
 export interface ContextAppConfig {
   /** CONVERSATION_STORE_ENABLED: server-side conversations + context engineering on /api/chat and /api/c4. */
   conversationStoreEnabled: boolean;
+  /**
+   * CANVAS_CONTEXT_ENABLED (context v2 — 08): the Canvas conversation poller answers with the same server-side memory
+   * as /api/chat (needs the conversation store). Off = stateless Canvas answers, as before.
+   */
+  canvasContextEnabled: boolean;
   purgeDays: number;
   settings: ContextSettings;
   aux: { provider: AIProvider; model: string };

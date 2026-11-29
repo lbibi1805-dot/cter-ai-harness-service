@@ -59,6 +59,7 @@ export function buildTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     storage: { r2: null, localDir: './data/test-object-store' },
     context: {
       conversationStoreEnabled: false,
+      canvasContextEnabled: false,
       purgeDays: 30,
       settings: { ...DEFAULT_CONTEXT_SETTINGS },
       aux: { provider: AIProvider.GEMINI, model: 'gemini-3.1-flash-lite' },

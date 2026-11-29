@@ -1,7 +1,10 @@
 import type { ConversationTurn } from '../../../ai';
 import type { PromptCacheLayout } from '../../../ai/domain/enums/promptLayout.enums';
-import type { ArtifactKind, ConversationSnapshot, ResolvedRefs, StoredArtifact, StoredMessage } from '../../../conversation-store';
+import type { ArtifactKind, ContextMode, ConversationSnapshot, ResolvedRefs, StoredArtifact, StoredMessage } from '../../../conversation-store';
 import type { ResolveResult, ResolverSettings } from './artifactResolver.interface';
+import type { CodeSettings } from './codeWorkspace.interface';
+import type { ConversationLedger, LedgerSettings } from './factLedger.interface';
+import type { ReplySettings } from './replyChain.interface';
 
 export interface ContextSettings {
   /** Turns kept verbatim when compacting (CONTEXT_KEEP_RECENT_TURNS). */
@@ -33,6 +36,14 @@ export interface ContextSettings {
   hotWindowTurns: number;
   /** CONTEXT_MAX_PROMPT_IMAGES: cap on current + hot window + JIT images in one request. */
   maxPromptImages: number;
+  /** CONTEXT_LEDGER_* (planning 22/11 context v2 — 04). */
+  ledger: LedgerSettings;
+  /** CONTEXT_REPLY_* (03). */
+  reply: ReplySettings;
+  /** CONTEXT_MANIFEST_ENABLED (07 §6): store the context manifest of each answer + one log line. */
+  manifestEnabled: boolean;
+  /** CODE_* (07): code workspace, coding intent, code tools. */
+  code: CodeSettings;
 }
 
 /** A history turn before its images are loaded: the image artifacts of its message (hot-window candidates). */
@@ -66,6 +77,10 @@ export interface AssembleInput {
   refIds?: string[];
   /** Resolution done beforehand (e.g. with the aux resolver); computed by rules when absent. */
   resolution?: ResolveResult;
+  /** Mode `reply` (03): the reply chain replaces the summary + newest-turns history. Absent = `full`. */
+  replyChain?: StoredMessage[];
+  /** ⑤'' of a coding turn (07 §4): code skills + the WORKSPACE block, rendered by the code turn service. */
+  workspace?: string;
 }
 
 /** Layers ②–⑤ plus the RAG query, ready to go into PromptContent. */
@@ -89,6 +104,36 @@ export interface AssembledContext {
   retrievalHints: string[];
   /** What the resolver picked (null when the resolver is off). */
   resolvedRefs: ResolvedRefs | null;
+  /** `full` (summary + newest turns) or `reply` (reply chain only). */
+  mode: ContextMode;
+  /** Turn number `[Tn]` of the question being asked. */
+  turn: number;
+  /** ⑤' CONVERSATION STATE block (Fact Ledger + label of the current turn); '' when there is nothing to say. */
+  state: string;
+  /** The ledger the state block was rendered from (empty when the ledger is off). */
+  ledger: ConversationLedger;
+  /** ⑤'' (07 §4): code skills + WORKSPACE of a coding turn; '' otherwise. */
+  workspace: string;
+}
+
+/** One inlined text block of layer ⑤, in relevance order (the budget cuts the tail first). */
+export interface JitSection {
+  artifact: StoredArtifact;
+  /** Level shown in the heading (spec cut per level). */
+  level?: string;
+  body: string;
+}
+
+export interface JitAmbiguity {
+  choices: StoredArtifact[];
+  /** The default the model answers with meanwhile (newest choice). */
+  fallback: StoredArtifact;
+}
+
+export interface JitSelection {
+  images: StoredArtifact[];
+  sections: JitSection[];
+  ambiguity: JitAmbiguity | null;
 }
 
 export interface CompactionPlan {

@@ -1,4 +1,4 @@
-import type { ArtifactKind, MessageKind, MessageRole, ResolvedRefSource, TitleSource } from '../enums/conversation.enums';
+import type { ArtifactKind, ContextMode, MessageKind, MessageRole, ResolvedRefSource, TitleSource } from '../enums/conversation.enums';
 
 /** What the artifact resolver picked for a question (`messages.resolved_refs`, monitoring/debug). */
 export interface ResolvedRefs {
@@ -15,6 +15,8 @@ export interface StoredMessage {
   role: MessageRole;
   kind: MessageKind;
   text: string;
+  /** "↩ Trả lời" link of a user message (migration 010); null/absent = not a reply. */
+  replyToMessageId?: string | null;
 }
 
 /** Full message row (GET /api/conversations/:id). */
@@ -34,6 +36,10 @@ export interface MessageDetail extends StoredMessage {
   /** Intent router decision of a C4 turn (`c4_generate`, `c4_review`…; migration 008); null for chat. */
   intent: string | null;
   intentConfidence: number | null;
+  /** Context the question was answered with (migration 010); `full` for every older row. */
+  contextMode: ContextMode;
+  /** What the assembler put into the prompt of an assistant answer (debug, no prompt text); null when not recorded. */
+  contextManifest: unknown;
   createdAt: string;
 }
 
@@ -86,6 +92,14 @@ export interface ConversationSnapshot {
   /** Newest artifacts (registry), ordered by ordinal. */
   artifacts: StoredArtifact[];
   artifactCount: number;
+  /** Fact Ledger as stored (`conversations.ledger`, opaque JSON here: the context module owns and validates its shape). */
+  ledger: unknown;
+  /** Last message seq the ledger has read (`conversations.ledger_upto_seq`). */
+  ledgerUptoSeq: number;
+  /** Code workspace as stored (`conversations.workspace`, opaque JSON: the context module owns its shape). */
+  workspace: unknown;
+  /** `conversations.workspace_rev`: bumped by every turn that changes the workspace. */
+  workspaceRev: number;
 }
 
 export interface ConversationListItem {
@@ -172,6 +186,12 @@ export interface NewMessage {
   resolvedRefs?: ResolvedRefs;
   intent?: string;
   intentConfidence?: number;
+  /** User message only: the message the user replied to (must belong to the same conversation). */
+  replyToMessageId?: string;
+  /** Absent = `full`. */
+  contextMode?: ContextMode;
+  /** Assistant message only: context manifest of the answer (07 §6). */
+  contextManifest?: unknown;
 }
 
 export interface NewArtifact {
@@ -201,6 +221,11 @@ export interface TurnWrite {
   artifacts: NewArtifact[];
   /** Replaces these keys of `conversations.state` (null removes the key). */
   state?: Record<string, unknown | null>;
+  /**
+   * New code workspace, written in the SAME transaction (context v2 — 07 I3) only when `workspace_rev` still equals
+   * `expectedRev` (a concurrent turn wins; this one's files stay as artifacts).
+   */
+  workspace?: { value: unknown; rev: number; expectedRev: number };
 }
 
 /** Background update of an artifact (aux model output); absent fields keep their value. */

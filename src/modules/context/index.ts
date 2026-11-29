@@ -3,6 +3,8 @@ import { logger } from '../../shared/logging/logger';
 import { PromptCacheLayout } from '../ai/domain/enums/promptLayout.enums';
 import { ContextJobs } from './application/contextJobs.service';
 import { ConversationTurnService } from './application/conversationTurn.service';
+import { ContextReplayService } from './application/contextReplay.service';
+import { CodeTurnService } from './application/codeTurn.service';
 import { C4ConversationRecorderAdapter } from './application/c4ConversationRecorder';
 import { AiInvocationAuxModel } from './infrastructure/aiAuxModel.adapter';
 import type { ContextConfig, ContextDeps, ContextModule } from './interfaces/contextModule.interface';
@@ -32,13 +34,21 @@ export function createContextModule(config: ContextConfig, deps: ContextDeps): C
   const { resolver } = config.settings;
   logger.info(`[context] prompt layout ${config.settings.promptLayout}, prefix hash ${promptVersion}, artifact resolver ${resolver.mode}${deps.auxResolver ? ' (aux resolver on)' : ''}${aux ? `, aux model ${aux.name}` : ''}`);
   const jobs = new ContextJobs(aux, deps.store, config.settings, config.timeouts);
-  const turns = new ConversationTurnService(deps.store, deps.conversations, jobs, config.settings, promptVersion, config.timeouts, deps.auxResolver ?? null);
-  return { turns, jobs, promptVersion, c4Recorder: new C4ConversationRecorderAdapter(turns) };
+  const code = new CodeTurnService(config.settings.code, deps.codePrompts ?? null);
+  const turns = new ConversationTurnService(deps.store, deps.conversations, jobs, config.settings, promptVersion, config.timeouts, deps.auxResolver ?? null, code);
+  const { ledger, reply } = config.settings;
+  logger.info(`[context] fact ledger ${ledger.enabled ? `on (${ledger.trigger})` : 'off'}, reply mode ${reply.enabled ? `on (depth ${reply.maxDepth})` : 'off'}, manifest ${config.settings.manifestEnabled ? 'on' : 'off'}, code workspace ${config.settings.code.enabled ? `on${deps.codePrompts ? '' : ' (no code skills: prompt registry off)'}` : 'off'}`);
+  const replay = new ContextReplayService(deps.store, config.settings, promptVersion, code);
+  return { turns, jobs, promptVersion, replay, c4Recorder: new C4ConversationRecorderAdapter(turns) };
 }
 
 export { ConversationTurnService } from './application/conversationTurn.service';
 export { C4ConversationRecorderAdapter, summarize as summarizeC4Run } from './application/c4ConversationRecorder';
 export { ContextJobs, parseImageNote } from './application/contextJobs.service';
+export { ContextReplayService } from './application/contextReplay.service';
+export { CodeTurnService } from './application/codeTurn.service';
+export { CodeWorkspaceSession } from './application/codeWorkspaceSession';
+export { createCodeTools } from './infrastructure/agentTools/codeTools';
 export * from './domain/contextAssembler';
 export {
   extractSignals,
@@ -52,10 +62,40 @@ export {
 } from './domain/artifactResolver';
 export { artifactAlias, artifactLabel, displayLabel, inferVersion, levelsOf, ownerOf, specLevels, systemNameOf, elementNames } from './domain/artifactMetadata';
 export { isDesignQuestion, isDesignAnswer, heuristicDesignNote, parseDesignNote } from './domain/designNote';
-export { DEFAULT_CONTEXT_SETTINGS, DEFAULT_PINNED_KINDS, DEFAULT_HOT_WINDOW_TURNS, DEFAULT_MAX_PROMPT_IMAGES, HOT_WINDOW_MAX_IMAGES_PER_TURN } from './domain/constants/context.constants';
+export {
+  DEFAULT_CONTEXT_SETTINGS, DEFAULT_PINNED_KINDS, DEFAULT_HOT_WINDOW_TURNS, DEFAULT_MAX_PROMPT_IMAGES, DEFAULT_REPLY_SETTINGS, HOT_WINDOW_MAX_IMAGES_PER_TURN, turnLabel,
+} from './domain/constants/context.constants';
+export { DEFAULT_LEDGER_SETTINGS } from './domain/constants/factLedger.constants';
+export {
+  activeFacts, applyLedgerOps, changedFacts, emptyLedger, ensureLedgerConsistency, hasChangeCue, ledgerAsOf, parseLedger, parseLedgerOps,
+  pendingLedgerTurns, renderConversationState,
+} from './domain/factLedger';
+export { buildReplyChain } from './domain/replyChain';
+export {
+  applyPatch, bracketsBalanced, commitWorkspace, contentHash, currentContents, emptyWorkspace, hintLevelOf, isEmptyWorkspace, languageOf, normalizePath,
+  outlineOf, parseWorkspace, purposeOf, renderWorkspace, selectFocus,
+} from './domain/codeWorkspace';
+export {
+  answerChanges, chatIntentOf, intakeChanges, intakeQuestion, parseCodeBlocks, parseWorkspaceCommand, patchesOf, reportedErrors, stackFactsOf, withCodeRefs,
+} from './domain/codeIntake';
+export { DEFAULT_CODE_SETTINGS } from './domain/constants/codeWorkspace.constants';
+export { buildContextManifest, manifestLogLine, promptFingerprint } from './domain/contextManifest';
 export { DEFAULT_RESOLVER_SETTINGS, RESOLVER_WEIGHTS } from './domain/constants/artifactResolver.constants';
-export { ArtifactResolverMode, ArtifactPart, ArtifactToolName, TemporalCue } from './domain/enums/context.enums';
+export {
+  ArtifactResolverMode, ArtifactPart, ArtifactToolName, ContextLayer, FactKind, FactSource, FactStatus, LedgerOpType, LedgerTrigger, TemporalCue,
+  AttemptResult, BugStatus, ChatIntent, CodeOrigin, HintLevel, PatchRejection, PlanStepStatus, WorkspaceChangeType, WorkspaceCommand,
+} from './domain/enums/context.enums';
+export { ContextMode } from '../conversation-store';
 export type { ContextSettings, AssembledContext, ImageNote, DesignNoteData, HotWindowSlot } from './domain/interfaces/context.interface';
+export type { ConversationLedger, LedgerFact, LedgerOp, LedgerSettings, LedgerTurnInput, LedgerTurnRef } from './domain/interfaces/factLedger.interface';
+export type { ReplyChainResult, ReplySettings } from './domain/interfaces/replyChain.interface';
+export type { ContextManifest, ManifestLayer } from './domain/interfaces/contextManifest.interface';
+export type {
+  CodeBlock, CodeIntake, CodeSettings, CodeWorkspace, NewCodeFile, PatchOutcome, RenderedWorkspace, WorkspaceBug, WorkspaceChange, WorkspaceCommit,
+  WorkspaceFile, WorkspaceFileContent,
+} from './domain/interfaces/codeWorkspace.interface';
+export type { ContextReplayReport } from './application/interfaces/contextReplay.interface';
+export type { CodePromptSource, CodeTurnPlan, CodeTurnCommit } from './application/interfaces/codeTurn.interface';
 export type {
   AuxResolver,
   AuxResolveRequest,
@@ -69,7 +109,7 @@ export type {
   ScoreBreakdown,
 } from './domain/interfaces/artifactResolver.interface';
 export type { AuxModel, AuxCall } from './domain/interfaces/auxModel.port';
-export type { AuxTimeouts, DesignNoteJob } from './application/interfaces/contextJobs.interface';
+export type { AuxTimeouts, DesignNoteJob, LedgerJobInput } from './application/interfaces/contextJobs.interface';
 export type { RecordedArtifact, TurnRecordInput } from './application/interfaces/conversationTurn.interface';
 export { createArtifactTools, ListArtifactsTool, GetArtifactTool, type ArtifactSnapshotProvider } from './infrastructure/agentTools/artifactTools';
 export { containsWord, hasDiacritics, maskCompounds, normalizeText, stripDiacritics, tokenize } from './domain/helpers/textMatch.helper';

@@ -1,5 +1,5 @@
 /**
- * Idempotent schema for server-side conversations (mirrors migrations/005 + 007 + 008 + 009).
+ * Idempotent schema for server-side conversations (mirrors migrations/005 + 007 + 008 + 009 + 010 + 011).
  * Applied once per process as one transaction. Files live on object storage
  * under `conversations/<id>/`; rows only keep ids, text and metadata.
  */
@@ -68,4 +68,14 @@ export const CONVERSATION_SCHEMA_STATEMENTS: readonly string[] = [
   // 009: rename (user title, kept apart from the generated one) + keyset list paging (planning-12112026/07). Additive, idempotent.
   'ALTER TABLE conversations ADD COLUMN IF NOT EXISTS display_title TEXT',
   'CREATE INDEX IF NOT EXISTS conversations_active_updated_id_idx ON conversations (updated_at DESC, id DESC) WHERE deleted_at IS NULL',
+  // 010: context engineering v2 — reply link + context mode + context manifest per message, Fact Ledger per conversation. Additive, idempotent.
+  'ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_message_id UUID REFERENCES messages(id) ON DELETE SET NULL',
+  "ALTER TABLE messages ADD COLUMN IF NOT EXISTS context_mode TEXT NOT NULL DEFAULT 'full'",
+  'ALTER TABLE messages ADD COLUMN IF NOT EXISTS context_manifest JSONB',
+  'CREATE INDEX IF NOT EXISTS messages_reply_to_idx ON messages (reply_to_message_id) WHERE reply_to_message_id IS NOT NULL',
+  `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS ledger JSONB NOT NULL DEFAULT '{"v":1,"facts":[]}'::jsonb`,
+  'ALTER TABLE conversations ADD COLUMN IF NOT EXISTS ledger_upto_seq INT NOT NULL DEFAULT 0',
+  // 011: code workspace (context v2 — 07): pinned files index / plan / debug journal + its revision. Additive, idempotent.
+  `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS workspace JSONB NOT NULL DEFAULT '{"v":1}'::jsonb`,
+  'ALTER TABLE conversations ADD COLUMN IF NOT EXISTS workspace_rev INT NOT NULL DEFAULT 0',
 ];

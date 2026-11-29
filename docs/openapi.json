@@ -535,6 +535,20 @@
                     },
                     "description": "(08/11) Id artifact người dùng chọn bằng \"↩ Hỏi về cái này\"; ưu tiên cao nhất của Artifact Resolver"
                   },
+                  "contextMode": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "reply"
+                    ],
+                    "default": "full",
+                    "description": "(22/11 context v2) `full` = toàn hội thoại (mặc định, vắng = full); `reply` = chỉ chuỗi của tin được ↩ Trả lời (`replyToMessageId`) + Fact Ledger. CONTEXT_REPLY_ENABLED=false ⇒ server xử lý như full"
+                  },
+                  "replyToMessageId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "(22/11 context v2) Id tin (user hoặc assistant) được ↩ Trả lời — bắt buộc khi contextMode=reply, cần conversationId; tin không thuộc hội thoại ⇒ 400. Gửi kèm full ⇒ chỉ lưu liên kết"
+                  },
                   "imageIds": {
                     "type": "array",
                     "items": {
@@ -648,6 +662,36 @@
                     "messageId": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "userMessageId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "(22/11 context v2) Id tin câu hỏi của người dùng — client gắn vào bubble để ↩ Trả lời"
+                    },
+                    "workspaceRev": {
+                      "type": "integer",
+                      "description": "(29/11 đợt coding) Revision của code workspace sau turn coding; vắng với turn thường"
+                    },
+                    "codeFiles": {
+                      "type": "array",
+                      "description": "(29/11) File workspace turn này tạo/sửa, kèm version mới",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "hintLevel": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3,
+                      "description": "(29/11) Mức gợi ý code.hint_level của turn coding (0 khái niệm … 3 code đầy đủ)"
                     },
                     "persisted": {
                       "type": "boolean",
