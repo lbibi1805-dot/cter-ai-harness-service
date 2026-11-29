@@ -13,6 +13,8 @@ export interface AgentLimits {
   maxDiagramValidations?: number;
   /** AGENT_MAX_CODE_TOOL_CALLS: code workspace tool calls per run, outside maxToolCalls (context v2 — 07). */
   maxCodeToolCalls?: number;
+  /** DATASET_AGENT_MAX_TOOL_CALLS: dataset tool calls per run, outside maxToolCalls (planning-29112026-tabular-ingest-eda Q8). */
+  maxDatasetToolCalls?: number;
 }
 
 /** Hard limits for one agent run; when reached the model must answer with what it has. */

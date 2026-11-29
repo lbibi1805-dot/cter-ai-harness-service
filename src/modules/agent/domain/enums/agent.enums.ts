@@ -28,6 +28,14 @@ export enum AgentToolName {
   PROPOSE_PATCH = 'propose_patch',
   RECORD_ATTEMPT = 'record_attempt',
   UPDATE_PLAN = 'update_plan',
+  /** Tabular datasets (planning-29112026-tabular-ingest-eda 03 §1), added per request when the turn has datasets; own budget. */
+  DATASET_PROFILE = 'dataset_profile',
+  DATASET_SAMPLE = 'dataset_sample',
+  DATASET_AGGREGATE = 'dataset_aggregate',
+  DATASET_CHART = 'dataset_chart',
+  DATASET_RELATIONS = 'dataset_relations',
+  DATASET_PYTHON_CELLS = 'dataset_python_cells',
+  DATASET_REINGEST = 'dataset_reingest',
 }
 
 /** Which budget a tool call counts against (12/11 plan 03 §4: diagram checks never use up research calls). */
@@ -38,6 +46,8 @@ export enum ToolBudgetGroup {
   DIAGRAM = 'diagram',
   /** AGENT_MAX_CODE_TOOL_CALLS (context v2 — 07): workspace tools never use up research calls. */
   CODE = 'code',
+  /** DATASET_AGENT_MAX_TOOL_CALLS (Q8): dataset tools never use up research calls. */
+  DATASET = 'dataset',
 }
 
 /** Why an agent request was answered by the single-shot path instead. */

@@ -35,6 +35,7 @@ Canvas File Helper là một daemon Node.js/TypeScript chạy nền để tự �
 - Cung cấp API nội bộ để start/stop polling khi app đang chạy.
 - Gửi email thông báo cho các tài khoản Canvas khi polling được bật hoặc tạm dừng qua API.
 - Log rõ từng bước: fetch, validate, download, extract, AI, upload, retry, failed.
+- (29/11) **Dữ liệu bảng**: đọc CSV/Excel/ODS/JSON/Parquet/Arrow/zip… ở mọi encoding (kể cả TCVN3/VNI), `/inspect` (profile do code tính, không tốn AI), `/eda` (phân tích + biểu đồ + cell Python gợi ý), `/model` (khoá, quan hệ, ERD, DDL) — bật bằng `DATASET_ENABLED`, xem `API_DATASETS`.
 
 ## Luồng chạy
 

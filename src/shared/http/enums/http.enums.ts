@@ -39,6 +39,7 @@ export enum HttpHeader {
   ACCEPT = 'Accept',
   LINK = 'Link',
   CACHE_CONTROL = 'Cache-Control',
+  LOCATION = 'Location',
   /** Tells nginx-style proxies (Render) not to buffer a streamed response. */
   ACCEL_BUFFERING = 'X-Accel-Buffering',
 }

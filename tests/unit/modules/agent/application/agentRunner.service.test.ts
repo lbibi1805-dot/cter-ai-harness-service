@@ -201,3 +201,23 @@ describe('AgentRunner — code workspace budget (context v2 — 07, ToolBudgetGr
     expect(result.steps.map((s) => s.tool)).toEqual(['read_file', 'read_file', 'search_vault']);
   });
 });
+
+describe('AgentRunner — dataset budget (planning-29112026-tabular-ingest-eda Q8, ToolBudgetGroup.DATASET)', () => {
+  const datasetTool = (name: AgentToolName): AgentTool => ({ ...tool(name, async () => ({ content: `${name} ok`, sources: [] })), budgetGroup: ToolBudgetGroup.DATASET, referenceMaterial: true });
+
+  it('dataset calls use DATASET_AGENT_MAX_TOOL_CALLS, never the research budget; a dataset call satisfies minToolCalls', async () => {
+    const { model, received } = scriptedModel([
+      calls([AgentToolName.DATASET_PROFILE, {}], [AgentToolName.DATASET_AGGREGATE, { table: 't' }], [AgentToolName.DATASET_AGGREGATE, { table: 't' }]),
+      calls([AgentToolName.SEARCH_VAULT, { query: 'q' }]),
+      final('done'),
+    ]);
+    const result = await new AgentRunner([search], { ...BUDGET, maxToolCalls: 1, minToolCalls: 1, maxDatasetToolCalls: 2 })
+      .run({ model, systemPrompt: 's', content: CONTENT, label: 'q', extraTools: [datasetTool(AgentToolName.DATASET_PROFILE), datasetTool(AgentToolName.DATASET_AGGREGATE)] });
+    expect(received[1].outputs.map((o) => o.output)).toEqual([
+      expect.stringContaining('dataset_profile ok'), expect.stringContaining('dataset_aggregate ok'), BUDGET_EXHAUSTED_NOTE,
+    ]);
+    expect(received[1].requireTool).toBe(false);
+    expect(received[2].outputs[0].output).toBe('hits for q');
+    expect(result.steps.map((s) => s.tool)).toEqual(['dataset_profile', 'dataset_aggregate', 'search_vault']);
+  });
+});

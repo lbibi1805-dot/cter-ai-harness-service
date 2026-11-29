@@ -178,7 +178,7 @@ describe('ops endpoints (monitoring must not wake Neon)', () => {
     await storage.put('conversations/c1/a1.png', 'abc', { contentType: 'image/png' });
     const res = await api(OpsApiPath.STORAGE_STATS, ADMIN);
     expect(res.status).toBe(200);
-    expect(res.body.prefixes).toEqual({ 'vault/': { objects: 1, bytes: 5 }, 'conversations/': { objects: 1, bytes: 3 }, 'derived/': { objects: 0, bytes: 0 } });
+    expect(res.body.prefixes).toEqual({ 'vault/': { objects: 1, bytes: 5 }, 'conversations/': { objects: 1, bytes: 3 }, 'derived/': { objects: 0, bytes: 0 }, 'datasets/': { objects: 0, bytes: 0 } });
     expect(res.body).toMatchObject({ totalObjects: 2, totalBytes: 8 });
   });
 

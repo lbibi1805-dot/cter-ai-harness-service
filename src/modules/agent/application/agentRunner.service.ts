@@ -60,8 +60,8 @@ export class AgentRunner {
     for (;;) {
       const research = this.callsIn(ToolBudgetGroup.RESEARCH, progress, tools);
       const exhausted = this.exhaustedReason(research, startedAt);
-      // AGENT_MIN_TOOL_CALLS counts research + code calls: a coding turn that read the workspace may answer.
-      const looked = research + this.callsIn(ToolBudgetGroup.CODE, progress, tools);
+      // AGENT_MIN_TOOL_CALLS counts research + code + dataset calls: a turn that read the workspace / the data may answer.
+      const looked = research + this.callsIn(ToolBudgetGroup.CODE, progress, tools) + this.callsIn(ToolBudgetGroup.DATASET, progress, tools);
       let streamedText = false;
       const onDelta = request.stream
         ? (text: string) => {
@@ -115,6 +115,7 @@ export class AgentRunner {
       [ToolBudgetGroup.RESEARCH]: remaining(ToolBudgetGroup.RESEARCH, this.budget.maxToolCalls),
       [ToolBudgetGroup.DIAGRAM]: remaining(ToolBudgetGroup.DIAGRAM, this.budget.maxDiagramValidations ?? 0),
       [ToolBudgetGroup.CODE]: remaining(ToolBudgetGroup.CODE, this.budget.maxCodeToolCalls ?? 0),
+      [ToolBudgetGroup.DATASET]: remaining(ToolBudgetGroup.DATASET, this.budget.maxDatasetToolCalls ?? 0),
     };
     let index = progress.steps.length;
     const runs = calls.map((call) => {

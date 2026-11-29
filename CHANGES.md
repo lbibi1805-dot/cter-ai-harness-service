@@ -1,3 +1,35 @@
+# Thay đổi: Ingest dữ liệu bảng (mọi encoding · mọi định dạng) → Inspect → EDA → Data modelling (29/11/2026)
+
+> Trạng thái: **chưa commit** · Plan: `planning/planning-29112026-tabular-ingest-eda` (P0–P5, Q1–Q10 duyệt theo đề xuất; Q9 hộp chọn file: tạm bỏ qua vấn đề cloak theo người dùng) · API: `docs/repositories/cter-ai-harness-service/API_DATASETS.md` (workspace) · Handoff: `planning/planning-29112026-tabular-ingest-eda/handoff/01-prod-rollout.md`
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | Module DDD mới `src/modules/dataset` (domain / application / infrastructure / presentation, `index.ts` chỉ wiring) | `DATASET_ENABLED=false` mặc định ⇒ mọi luồng cũ không đổi |
+| 2 | **Ingest**: format detector theo magic bytes (không tin đuôi), reader CSV/TSV/PSV/fixed-width, exceljs (xlsx/xlsm), SheetJS CE 0.20.3 (xls/xlsb/ods/fods/numbers/XML 2003/HTML), JSON/JSONL, Parquet (`hyparquet`), Arrow/Feather (`apache-arrow`), zip/gz/bz2 | SAS/SPSS/Stata/Access/SQLite ⇒ lý do + gợi ý (P6). PDF/ảnh/Word ⇒ không phải bảng (luồng cũ) |
+| 3 | **Encoding**: BOM → UTF-8 → UTF-16/32 không BOM → UTF-8 có vài byte hỏng → chardet + bảng mã thử (chấm điểm theo từ) → TCVN3/VNI (bảng riêng) → NFC; `encoding=` / `dataset_reingest` để ép | 22 fixture encoding đọc đúng chuỗi mong đợi (AC1b) |
+| 4 | **An toàn**: `DATASET_MAX_BYTES`, zip bomb (tổng giải nén + tỉ lệ nén, bzip2 có trần output), độ sâu nén, `.xlsm` đọc dữ liệu bỏ VBA, không bao giờ chạy công thức (`=HYPERLINK` chỉ đọc giá trị cache), XML không resolve entity, file mật khẩu/thực thi giả đuôi ⇒ từ chối có lý do | AC2 |
+| 5 | **Cấu trúc + kiểu**: dòng tiêu đề, header 1–2 dòng (merged), nhiều bảng/sheet, dòng tổng, dòng lệch cột ⇒ `_extra`; số VN/quốc tế theo cột, ngày dd/mm/mm/dd (mơ hồ ⇒ dd/mm + cảnh báo), serial Excel 1900/1904 (sửa 2 lỗi của exceljs: ngày trước 01/03/1900 lệch 1 ngày, bỏ qua `date1904="true"`), %, tiền, bool, mã có số 0 đầu | |
+| 6 | **Inspect** (không LLM): profile code (Welford, phân vị, histogram FD, IQR, skewness, Pearson/Spearman, Cramér V, entropy, biến thể chính tả, tháng thiếu, khoá ứng viên, dòng/cột trùng bằng hash) + `inspect.md` + histogram PNG + **cell pandas "Vấn đề → Giải pháp → Cell Python"** | Cache trên R2; cùng bytes ⇒ không parse lại (AC4) |
+| 7 | **EDA / modelling**: 7 tool agent `dataset_*` (nhóm budget `DATASET`), DSL aggregate an toàn (không SQL), chart PNG theme tối chitah (Inter + fallback tiếng Việt), relations PK/FK/cardinality/FD + ERD PlantUML + DDL Postgres (chạy được trên PGlite); prompt `prompts/skills/dataset/{context,eda,model}.md` | Hậu kiểm số trong câu trả lời ⇔ output tool (log `warn`) |
+| 8 | **API**: `POST /api/datasets` (file thô), `GET /api/datasets/:id`, `/inspect`, `/charts/:chartId`; `/api/chat` nhận `datasetIds`, `task`, lệnh `/inspect /eda /model`; trả `datasets[]`, `charts[]`; `/api/chat/status` thêm `datasets` | `CHAT_API_TOKEN` |
+| 9 | **Canvas**: poller ingest attachment bảng, đọc header `task:`, upload chart vào Canvas + `attachment_ids[]` trên REPLY (`ConversationGateway.uploadAttachment`, tuỳ chọn) | |
+| 10 | **Giữ context hội thoại**: dataset gắn hội thoại (chat: conversationId; Canvas: UUID v5 như context server) qua index R2 `datasets/_conversations/` — câu hỏi sau không cần đính kèm lại | Thay artifact Neon `DATASET_*` của plan bằng index R2 (AC9: không query Neon mới) |
+| 11 | **Lưu trữ**: `ObjectPrefix.DATASETS` (`datasets/`), TTL sweep (`DATASET_TTL_DAYS`); `/api/storage/stats` thêm prefix `datasets/` | R2 chính, không Neon/Pinecone |
+| 12 | `AgentToolName` + 7 tool, `ToolBudgetGroup.DATASET`, `AgentLimits.maxDatasetToolCalls` | `AGENT_MIN_TOOL_CALLS` tính cả tool dataset |
+| 13 | Dependency: `csv-parse 7.0.3`, `exceljs 4.4.0`, `iconv-lite 0.7.3`, `chardet 2.2.0`, `hyparquet 1.33.0`, `apache-arrow 21.2.0`, `fflate 0.8.3`, `seek-bzip 2.0.0`, `xlsx 0.20.3` (CDN SheetJS); dev `hyparquet-writer 0.18.0` | `npm audit`: mới chỉ `exceljs → uuid@8` (moderate, chỉ v3/v5/v6 có `buf` — exceljs dùng v4) |
+| 14 | `Dockerfile` copy `assets/` (font Inter cho chart); `render.yaml` `DATASET_ENABLED=false`; `.env.example` khối `DATASET_*` | |
+| 15 | Fixture `tests/fixtures/datasets/` (86 file: mọi định dạng, 22 encoding, file nguy hiểm/không hỗ trợ) sinh bằng `npx tsx scripts/generate-dataset-fixtures.ts` | |
+
+**Biến môi trường mới** (đều có mặc định, không secret): `DATASET_ENABLED` (`false`), `DATASET_MAX_BYTES` (25 MB), `DATASET_MAX_UNZIPPED_BYTES` (200 MB), `DATASET_MAX_COMPRESSION_RATIO` (100), `DATASET_MAX_ARCHIVE_DEPTH` (2), `DATASET_MAX_SHEETS` (20), `DATASET_MAX_ROWS` (**200000** — hạ từ 500k sau khi đo RAM, Q4), `DATASET_MAX_COLUMNS` (500), `DATASET_MAX_CELL_CHARS` (2000), `DATASET_CHUNK_ROWS` (5000), `DATASET_PROFILE_SAMPLE_ROWS` (100000), `DATASET_TYPE_CONFIDENCE` (0.95), `DATASET_QUERY_MAX_ROWS` (200), `DATASET_QUERY_MAX_GROUPS` (10000), `DATASET_MAX_CHARTS_PER_ANSWER` (4), `DATASET_MAX_PER_REQUEST` (5), `DATASET_TTL_DAYS` (30), `DATASET_MAX_CONCURRENT_INGEST` (**1**), `DATASET_INSPECT_CHARTS` (3), `DATASET_AGENT_MAX_TOOL_CALLS` (10).
+
+**Chi phí**: Neon **0 query mới**; R2: ingest = vài PUT (raw, chunk, manifest, profile, inspect, chart), câu hỏi sau = vài GET (manifest, profile; IR chỉ khi tool đọc). LLM: `/inspect` 0 call.
+
+**Đo RAM (29/11)**: CSV 14 MB / 200k dòng × 10 cột ≈ 6 s, IR ≈ 130 MB heap; 350k dòng ≈ 250 MB ⇒ mặc định 200k dòng + 1 ingest/lần cho Render 512 MB. Chưa stream theo chunk (IR dạng cột / DuckDB để P6).
+
+**Kiểm thử**: 10 file test mới (`tests/unit/modules/dataset/*`, `tests/e2e/datasetApi.e2e.test.ts`, + budget dataset trong `agentRunner.service.test.ts`); toàn bộ suite unit + e2e dataset **1238/1238** xanh, `tsc` / build / `prompts:check` / kiểm barrel đạt.
+
+---
+
 # Thay đổi: Context v2 trên luồng Canvas (poller `[CFH:REQUEST]`) (29/11/2026)
 
 > Trạng thái: **chưa commit** · Plan: `planning/planning-22112026-context-engineering-v2/08-canvas-flow` · Entry **không đổi**: client vẫn đăng REQUEST lên Canvas, backend vẫn poll

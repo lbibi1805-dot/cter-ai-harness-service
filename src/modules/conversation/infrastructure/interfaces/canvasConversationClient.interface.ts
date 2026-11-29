@@ -19,3 +19,9 @@ export interface RawConversation {
   updated_at?: string;
   last_message_at?: string;
 }
+
+/** `POST /users/self/files` response: where to send the multipart upload. */
+export interface UploadSlot {
+  upload_url: string;
+  upload_params?: Record<string, string | number>;
+}

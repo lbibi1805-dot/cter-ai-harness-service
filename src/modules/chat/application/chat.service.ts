@@ -10,6 +10,7 @@ import { WORKSPACE_ANSWER_MODEL } from './constants/directAnswer.constants';
 import { buildAnswerSources } from './helpers/chatSources.helper';
 import { tokenUsage } from './helpers/chatTokens.helper';
 import { ChatServiceOptions, ChatStatus, ChatQuestion, ChatAnswer } from './interfaces/chat.interface';
+import { DATASET_INSPECT_MODEL, type PreparedDatasetTurn } from '../../dataset';
 
 /**
  * Direct chat for clients that talk to the backend over HTTP instead of a
@@ -33,6 +34,11 @@ export class ChatService {
       providers: perProvider(this.options.isProviderConfigured),
       defaultModels: perProvider((provider) => this.catalog.defaultModel(provider)),
       models: perProvider((provider) => this.catalog.allowedModels(provider)),
+      datasets: {
+        enabled: !!this.options.datasets,
+        maxBytes: this.options.datasetMaxBytes ?? 0,
+        maxPerRequest: this.options.datasets?.maxPerRequest ?? 0,
+      },
     };
   }
 
@@ -68,9 +74,16 @@ export class ChatService {
           ...(question.replyToMessageId ? { replyToMessageId: question.replyToMessageId } : {}),
         })
       : null;
-    const content = turn?.content ?? question.content;
     // Provider prompt-cache routing (OpenAI prompt_cache_key): one key per conversation.
     const cacheKey = turn?.conversationId ?? question.conversationId;
+    // planning-29112026-tabular-ingest-eda: this question's datasets + the conversation's earlier ones (hold context).
+    const datasets = essayOptions ? null : await this.prepareDatasets(question, cacheKey, label);
+    const baseContent = turn?.content ?? question.content;
+    const content = datasets?.contextBlock
+      ? { ...baseContent, textContent: [baseContent.textContent, datasets.contextBlock].filter(Boolean).join('\n\n') }
+      : baseContent;
+    const answerMode = datasets?.forceAgent ? AnswerMode.AGENT : mode;
+    const extraTools = [...(turn?.agentTools ?? []), ...(datasets?.tools ?? [])];
 
     let ttftMs: number | undefined;
     const timedStream: AnswerStream | undefined = stream && {
@@ -81,12 +94,13 @@ export class ChatService {
       },
     };
     const essay = essayOptions ? this.options.essay! : null;
-    // A workspace command (context v2 — 07 I9) has its answer already: no model call.
-    const direct = turn?.directAnswer;
+    // A workspace command (context v2 — 07 I9) or `/inspect` (no LLM, Q5) has its answer already: no model call.
+    const direct = turn?.directAnswer ?? datasets?.directAnswer;
+    const directModel = turn?.directAnswer !== undefined ? WORKSPACE_ANSWER_MODEL : DATASET_INSPECT_MODEL;
     if (direct !== undefined) timedStream?.delta(direct);
     // Essay Mode (15): its own pipeline instead of the answerer; agent mode is never combined with it.
     const answer = direct !== undefined
-      ? { ok: true as const, value: { text: direct, model: WORKSPACE_ANSWER_MODEL, attempts: 0, contexts: [], mode: AnswerMode.SINGLE_SHOT } as AnswerResult & { essay?: EssayDetails } }
+      ? { ok: true as const, value: { text: direct, model: directModel, attempts: 0, contexts: [], mode: AnswerMode.SINGLE_SHOT } as AnswerResult & { essay?: EssayDetails } }
       : essay && essayOptions
       ? await attempt(() => essay.write({
         provider, model, content, label, options: essayOptions, stream: timedStream,
@@ -95,9 +109,9 @@ export class ChatService {
       })
         .then((written): AnswerResult & { essay: EssayDetails } => ({ ...written, mode: AnswerMode.SINGLE_SHOT })))
       : await attempt((): Promise<AnswerResult & { essay?: EssayDetails }> => this.answers.answer({
-        provider, model, content, label, mode, stream: timedStream,
+        provider, model, content, label, mode: answerMode, stream: timedStream,
         ...(cacheKey ? { cacheKey } : {}),
-        ...(turn?.agentTools?.length ? { extraTools: turn.agentTools } : {}),
+        ...(extraTools.length ? { extraTools } : {}),
       }));
     if (!answer.ok) {
       logger.warn(`[chat-api] ${label} failed for ${provider}/${model}: ${errorMessage(answer.error)}`);
@@ -108,7 +122,9 @@ export class ChatService {
     const { essay: essayDetails, ...answered } = answer.value;
     // Bare `@startuml … @enduml` → ```plantuml fence (essay path too) so clients render it; idempotent.
     const result = { ...answered, text: fencePlantUmlBlocks(stripTrailingReferences(answered.text)) };
-    const answeredMode = essayDetails ? EssayRequestMode.ESSAY : answer.value.mode ?? mode;
+    const answeredMode = essayDetails ? EssayRequestMode.ESSAY : answer.value.mode ?? answerMode;
+    if (datasets && direct === undefined) datasets.finish({ answerText: result.text, label });
+    const charts = datasets ? [...datasets.directCharts, ...datasets.charts()] : [];
     const sources = buildAnswerSources(result);
     logger.info(`[chat-api] ${label} answered with ${provider}/${answer.value.model} (${answeredMode}) in ${durationMs}ms${ttftMs !== undefined ? `, ttft ${ttftMs}ms` : ''}`);
 
@@ -124,7 +140,31 @@ export class ChatService {
           ...tokenUsage(result),
         })
       : undefined;
-    return { question, model, answer: result, durationMs, sources, ...(conversation ? { conversation } : {}), ...(essayDetails ? { essay: essayDetails } : {}) };
+    return {
+      question, model, answer: result, durationMs, sources, ...(conversation ? { conversation } : {}), ...(essayDetails ? { essay: essayDetails } : {}),
+      ...(datasets?.datasets.length ? { datasets: datasets.datasets } : {}), ...(charts.length ? { charts } : {}),
+    };
+  }
+
+  /** Null = no dataset involved (or the dataset store failed): the question is answered exactly as before. */
+  private async prepareDatasets(question: ChatQuestion, conversationKey: string | undefined, label: string): Promise<PreparedDatasetTurn | null> {
+    const datasets = this.options.datasets;
+    if (!datasets) {
+      if (question.datasetTask || question.datasetIds?.length) logger.info(`[chat-api] ${label} dataset request but DATASET_ENABLED=false — answering normally`);
+      return null;
+    }
+    const prepared = await attempt(() => datasets.prepare({
+      question: question.content.textContent,
+      ...(conversationKey ? { conversationKey } : {}),
+      ...(question.datasetIds?.length ? { datasetIds: question.datasetIds } : {}),
+      ...(question.datasetTask ? { task: question.datasetTask } : {}),
+      ...(question.modelStyle ? { modelStyle: question.modelStyle } : {}),
+    }));
+    if (!prepared.ok) {
+      logger.warn(`[chat-api] ${label} datasets unavailable (${errorMessage(prepared.error)}) — answering without them`);
+      return null;
+    }
+    return prepared.value;
   }
 
   /** Explicit `/essay` / `mode: "essay"`, or (ESSAY_MODE_ENABLED) the conservative detector; null without the essay pipeline. */

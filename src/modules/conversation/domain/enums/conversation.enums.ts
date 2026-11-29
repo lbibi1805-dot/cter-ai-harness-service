@@ -19,4 +19,6 @@ export enum ProtocolHeader {
   MODE = 'mode',
   REQUEST_ID = 'request_id',
   STATUS = 'status',
+  /** `inspect | eda | model` (planning-29112026-tabular-ingest-eda 04 §2); old harnesses ignore it. */
+  TASK = 'task',
 }
