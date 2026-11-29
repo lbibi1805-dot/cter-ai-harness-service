@@ -15,3 +15,9 @@ export interface ConversationSettings {
   activeConversationId: number | null;
   sawSystemPrompt: boolean;
 }
+
+/** One answered REQUEST/REPLY pair of a Canvas conversation (history seed of its first server-side turn). */
+export interface CanvasHistoryTurn {
+  question: string;
+  answer: string;
+}

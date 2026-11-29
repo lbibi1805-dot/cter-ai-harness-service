@@ -17,7 +17,10 @@ export interface AgentToolDefinition {
   parameters: Record<string, unknown>;
 }
 
-/** A read-only capability the model may call. Must never write or have side effects. */
+/**
+ * A capability the model may call. Research tools are read-only; a code workspace tool may only STAGE a change in
+ * its own request-scoped session — the caller commits it with the turn (context v2 — 07 I3). No other side effect.
+ */
 export interface AgentTool extends AgentToolDefinition {
   /** Budget the call counts against; absent = research (AGENT_MAX_TOOL_CALLS). */
   readonly budgetGroup?: ToolBudgetGroup;

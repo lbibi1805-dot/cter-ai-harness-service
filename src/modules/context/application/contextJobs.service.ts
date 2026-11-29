@@ -4,23 +4,41 @@ import { attempt } from '../../../shared/resilience/attempt';
 import { extractJsonObject } from '../../c4/application/helpers/c4Answer.helper';
 import type { ConversationTurn, PromptImage } from '../../ai';
 import type { ConversationStore, StoredArtifact, StoredMessage } from '../../conversation-store';
-import { ArtifactKind } from '../../conversation-store';
-import { artifactLabel } from '../domain/artifactMetadata';
+import { ArtifactKind, MessageKind } from '../../conversation-store';
+import { artifactLabel, turnOf } from '../domain/artifactMetadata';
+import { turnLabel } from '../domain/constants/context.constants';
+import { LEDGER_MESSAGE_MAX_CHARS, LEDGER_PENDING_MAX_TURNS } from '../domain/constants/factLedger.constants';
 import { ensureArtifactRefs, planCompaction, registryLine } from '../domain/contextAssembler';
 import { parseDesignNote } from '../domain/designNote';
+import { LedgerTrigger } from '../domain/enums/context.enums';
+import {
+  activeFactLine,
+  activeFacts,
+  applyLedgerOps,
+  ensureLedgerConsistency,
+  hasChangeCue,
+  ledgerForSummary,
+  parseLedger,
+  parseLedgerOps,
+  pendingLedgerTurns,
+} from '../domain/factLedger';
 import type { AuxModel } from '../domain/interfaces/auxModel.port';
 import type { ContextSettings, DesignNoteData, ImageNote } from '../domain/interfaces/context.interface';
+import type { ConversationLedger } from '../domain/interfaces/factLedger.interface';
+import type { CodeWorkspace } from '../domain/interfaces/codeWorkspace.interface';
+import { withCodeRefs } from '../domain/codeIntake';
 import {
   DESIGN_NOTE_ANSWER_MAX_CHARS,
   DESIGN_NOTE_QUESTION_MAX_CHARS,
   DESIGN_NOTE_SYSTEM,
   IMAGE_NOTE_SYSTEM,
+  LEDGER_SYSTEM,
   REWRITE_HISTORY_TURNS,
   REWRITE_SYSTEM,
   SUMMARY_MESSAGE_MAX_CHARS,
   SUMMARY_SYSTEM,
 } from './constants/contextPrompts.constants';
-import type { AuxTimeouts, DesignNoteJob } from './interfaces/contextJobs.interface';
+import type { AuxTimeouts, DesignNoteJob, LedgerJobInput } from './interfaces/contextJobs.interface';
 
 /**
  * Side jobs done with the aux model: image captions/OCR, follow-up query
@@ -29,6 +47,7 @@ import type { AuxTimeouts, DesignNoteJob } from './interfaces/contextJobs.interf
  */
 export class ContextJobs {
   private readonly compacting = new Set<string>();
+  private readonly ledgering = new Set<string>();
 
   constructor(
     private readonly aux: AuxModel | null,
@@ -108,10 +127,60 @@ ${answer.slice(0, DESIGN_NOTE_ANSWER_MAX_CHARS)}`;
   }
 
   /**
+   * Fact Ledger job (04 §5): reads the turns after `ledger_upto_seq`, asks the aux model for operations, applies
+   * them in the domain and saves with an optimistic check. Returns the new ledger (for the compaction that follows),
+   * or null when nothing was written (aux off/failed, no pending turn, `cue` trigger without a cue, a job already running).
+   */
+  async updateLedger(input: LedgerJobInput): Promise<ConversationLedger | null> {
+    const aux = this.aux;
+    const { conversationId } = input;
+    if (!aux || !this.settings.ledger.enabled || this.ledgering.has(conversationId)) return null;
+    const pending = pendingLedgerTurns(input.messages, input.ledgerUptoSeq);
+    if (pending.length === 0) return null;
+    const extra = input.extraOps ?? [];
+    if (this.settings.ledger.trigger === LedgerTrigger.CUE && extra.length === 0 && !pending.some((t) => hasChangeCue(t.userText))) return null;
+
+    this.ledgering.add(conversationId);
+    try {
+      const current = parseLedger(input.ledger);
+      const turns = pending.slice(-LEDGER_PENDING_MAX_TURNS);
+      const transcript = turns.map((t) => [
+        `[T${t.turn}] user: ${t.userText.slice(0, LEDGER_MESSAGE_MAX_CHARS)}`,
+        ...(t.assistantText ? [`[T${t.turn}] assistant: ${t.assistantText.slice(0, LEDGER_MESSAGE_MAX_CHARS)}`] : []),
+      ].join('\n')).join('\n\n');
+      const active = activeFacts(current).map(activeFactLine).join('\n');
+      const text = `CURRENT LEDGER (active facts):\n${active || '(empty)'}\n\nNEW TURNS:\n${transcript}`;
+      const reply = await attempt(() => aux.complete({
+        system: LEDGER_SYSTEM, text, label: `aux-ledger-${conversationId.slice(0, 8)}`, timeoutMs: this.timeouts.ledgerMs ?? this.timeouts.compactMs,
+      }));
+      if (!reply.ok) {
+        logger.warn(`[context] ledger extraction failed for ${conversationId}: ${errorMessage(reply.error)} — retry next turn`);
+        return null;
+      }
+      const parsed = parseLedgerOps(extractJsonObject(reply.value));
+      // Deterministic ops first (package.json stack facts, 07 §5.3), then what the aux model proposed.
+      const applied = applyLedgerOps(current, [...extra, ...parsed.ops], turns, this.settings.ledger.maxFacts);
+      const rejected = [...parsed.rejected, ...applied.rejected];
+      if (rejected.length > 0) logger.warn(`[context] ledger ops rejected for ${conversationId}: ${rejected.join('; ')}`);
+      const uptoSeq = Math.max(...input.messages.map((m) => m.seq));
+      const saved = await this.store.saveLedger(conversationId, applied.ledger, uptoSeq, input.ledgerUptoSeq);
+      logger.info(`[context] ledger ops +${applied.added} ~${applied.superseded} -${applied.retracted} up to seq ${uptoSeq} (conv ${conversationId.slice(0, 8)})${saved ? '' : ' — skipped: newer ledger exists'}`);
+      return saved ? applied.ledger : null;
+    } finally {
+      this.ledgering.delete(conversationId);
+    }
+  }
+
+  /**
    * Rolling summary when the unsummarized part is too long. Runs after the
    * answer (no added latency); the original messages stay in the database.
+   * With a ledger (04 §6) the model gets it as the authoritative state, and the summary is post-checked so a
+   * change of mind is never folded away.
    */
-  async compactIfNeeded(conversationId: string, summary: string | null, summaryUptoSeq: number, messages: StoredMessage[], artifacts: StoredArtifact[]): Promise<boolean> {
+  async compactIfNeeded(
+    conversationId: string, summary: string | null, summaryUptoSeq: number, messages: StoredMessage[], artifacts: StoredArtifact[],
+    ledger: ConversationLedger | null = null, workspace: CodeWorkspace | null = null,
+  ): Promise<boolean> {
     const aux = this.aux;
     if (!aux || this.compacting.has(conversationId)) return false;
     const plan = planCompaction(summaryUptoSeq, messages, artifacts, this.settings);
@@ -119,10 +188,13 @@ ${answer.slice(0, DESIGN_NOTE_ANSWER_MAX_CHARS)}`;
 
     this.compacting.add(conversationId);
     try {
-      const transcript = plan.toSummarize.map((m) => `[${m.seq}] ${m.role}${m.kind === 'chat' ? '' : ` (${m.kind})`}: ${m.text.slice(0, SUMMARY_MESSAGE_MAX_CHARS)}`).join('\n\n');
+      // 07 I1: workspace files appear as ⟦file path vN⟧ — the summary never re-tells code that code_file keeps verbatim.
+      const textOf = (m: StoredMessage) => (workspace ? withCodeRefs(m.text, workspace) : m.text).slice(0, SUMMARY_MESSAGE_MAX_CHARS);
+      const transcript = plan.toSummarize.map((m) => `${turnLabel(turnOf(m.seq)!)} ${m.role}${m.kind === MessageKind.CHAT ? '' : ` (${m.kind})`}: ${textOf(m)}`).join('\n\n');
       const registry = artifacts.map(registryLine).join('\n');
       const text = [
         summary ? `PREVIOUS SUMMARY:\n${summary}` : 'PREVIOUS SUMMARY: (none)',
+        ...(ledger ? [`LEDGER (authoritative):\n${ledgerForSummary(ledger)}`] : []),
         `ARTIFACTS (ids to keep):\n${registry || '(none)'}`,
         `MESSAGES TO FOLD IN:\n${transcript}`,
       ].join('\n\n');
@@ -131,7 +203,8 @@ ${answer.slice(0, DESIGN_NOTE_ANSWER_MAX_CHARS)}`;
         logger.warn(`[context] compaction failed for ${conversationId}: ${reply.ok ? 'empty summary' : errorMessage(reply.error)} — retry next turn`);
         return false;
       }
-      const next = ensureArtifactRefs(reply.value, plan.requiredRefs);
+      const withRefs = ensureArtifactRefs(reply.value, plan.requiredRefs);
+      const next = ledger ? ensureLedgerConsistency(withRefs, ledger) : withRefs;
       const saved = await this.store.saveSummary(conversationId, next, plan.uptoSeq, summaryUptoSeq);
       logger.info(`[context] compacted ${conversationId} up to seq ${plan.uptoSeq} (${plan.toSummarize.length} messages, refs ${plan.requiredRefs.length})${saved ? '' : ' — skipped: newer summary exists'}`);
       return saved;

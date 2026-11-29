@@ -3,8 +3,9 @@ import { errorMessage } from '../../../shared/errors';
 import { logger } from '../../../shared/logging/logger';
 import { attempt } from '../../../shared/resilience/attempt';
 import type { StateManager } from '../../../shared/state/processingStateStore';
-import type { Answerer } from '../../agent/domain';
-import type { AIProvider, ModelCatalog, PromptContent, PromptImage } from '../../ai';
+import { AnswerMode, type AnswerResult, type Answerer } from '../../agent/domain';
+import type { PreparedChatTurn } from '../../chat';
+import { ConversationRole, normalizeHistory, type AIProvider, type ModelCatalog, type PromptContent, type PromptImage } from '../../ai';
 import { KEEP_CURSOR, PollJobName, type PollJob, type PollJobResult } from '../../polling/domain';
 import type { ConversationGateway } from '../domain/interfaces/canvasConversation.port';
 import {
@@ -17,7 +18,9 @@ import {
 } from '../domain/constants/conversation.constants';
 import { ConversationReplyStatus } from '../domain/enums/conversation.enums';
 import { buildReply } from '../domain/conversationMessage';
-import { buildConvStateKey, findPendingRequests } from '../domain/pendingRequests';
+import { answeredTurnsBefore, buildConvStateKey, findPendingRequests } from '../domain/pendingRequests';
+import { CANVAS_WORKSPACE_MODEL } from '../domain/constants/conversation.constants';
+import { canvasConversationUuid, toTurnOutcome } from './helpers/canvasContext.helper';
 import { ConversationMessage } from '../domain/interfaces/conversationMessage.interface';
 import { CachedSettings, ConversationPollerDeps, RequestTask } from './interfaces/conversationPoller.interface';
 import { ProcessingStatus } from '../../../shared/state/enums/processingRecord.enums';
@@ -69,7 +72,7 @@ export class ConversationPoller implements PollJob {
     let answered = 0;
     for (const request of pending) {
       const key = buildConvStateKey(account.index, activeConversationId, request.message.id);
-      if (await this.processOne({ request, conversationId: activeConversationId, account, client, key })) answered++;
+      if (await this.processOne({ request, conversationId: activeConversationId, account, client, key, messages: messages.value })) answered++;
     }
     logger.info(`[conv] account #${account.index} conv ${activeConversationId} — answered ${answered}/${pending.length} in ${Date.now() - started}ms`);
   }
@@ -142,11 +145,19 @@ export class ConversationPoller implements PollJob {
     }
 
     const content = await this.buildContent(request.message, request.question, task.client);
+    const started = this.now();
+    // Context engineering v2 on Canvas (08): the same server-side memory as /api/chat; entry stays the Canvas poll.
+    const turn = await this.beginTurn(task, content);
+    const direct = turn?.directAnswer;
     // AI and reply-post failures throw: the record stays PROCESSING and is retried later.
-    const answer = await this.answers.answer({
-      provider, model, content, label: key, mode: request.mode,
-      ...(this.deps.deadlineMs !== undefined ? { deadlineAt: this.now() + this.deps.deadlineMs } : {}),
-    });
+    const answer: AnswerResult = direct !== undefined
+      ? { text: direct, model: CANVAS_WORKSPACE_MODEL, attempts: 1, contexts: [], mode: AnswerMode.SINGLE_SHOT }
+      : await this.answers.answer({
+        provider, model, content: turn?.content ?? content, label: key, mode: request.mode,
+        ...(this.deps.deadlineMs !== undefined ? { deadlineAt: this.now() + this.deps.deadlineMs } : {}),
+        ...(turn ? { cacheKey: turn.conversationId } : {}),
+        ...(turn?.agentTools?.length ? { extraTools: turn.agentTools } : {}),
+      });
     await task.client.addReply(task.conversationId, buildReply({
       requestId: request.message.id,
       status: ConversationReplyStatus.DONE,
@@ -155,8 +166,37 @@ export class ConversationPoller implements PollJob {
       content: answer.text,
       mode: answer.mode,
     }));
+    // The reply is on Canvas: record the turn (a failed write is logged, never re-answers the request).
+    if (turn) {
+      const recorded = await attempt(() => turn.finish(toTurnOutcome(answer, provider, this.now() - started)));
+      if (!recorded.ok) logger.warn(`[conv] ${key} reply posted but the turn was not recorded: ${errorMessage(recorded.error)}`);
+    }
     this.record(key, task.account, ProcessingStatus.DONE, answer.attempts - 1);
-    logger.info(`[conv] ${key} answered with ${provider}/${answer.model}`);
+    logger.info(`[conv] ${key} answered with ${provider}/${answer.model}${turn ? ` (context ${turn.conversationId.slice(0, 8)})` : ''}`);
+  }
+
+  /**
+   * Opens the server-side turn of this Canvas conversation (CANVAS_CONTEXT_ENABLED + conversation store). Its first
+   * turn is seeded with the question/answer pairs already on Canvas. Null = answer as before (stateless): the feature
+   * is off, or the store failed / the conversation was deleted on the server — a Canvas request is never lost to it.
+   */
+  private async beginTurn(task: RequestTask, content: PromptContent): Promise<PreparedChatTurn | null> {
+    const turns = this.deps.turns;
+    if (!turns) return null;
+    const prepared = await attempt(() => turns.begin({
+      conversationId: canvasConversationUuid(task.account.index, task.conversationId),
+      question: content.textContent,
+      images: content.imageBuffers,
+      clientHistory: normalizeHistory(answeredTurnsBefore(task.messages, task.request.message.id).flatMap((t) => [
+        { role: ConversationRole.USER, text: t.question },
+        { role: ConversationRole.ASSISTANT, text: t.answer },
+      ])),
+    }));
+    if (!prepared.ok) {
+      logger.warn(`[conv] ${task.key} server-side context unavailable (${errorMessage(prepared.error)}) — answering without it`);
+      return null;
+    }
+    return prepared.value;
   }
 
   /** Terminal validation failure: reply with the error and mark the request failed. */

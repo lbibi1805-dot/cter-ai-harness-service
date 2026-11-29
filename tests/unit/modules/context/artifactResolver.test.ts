@@ -38,7 +38,7 @@ function file(ordinal: number, kind: ArtifactKind, seq: number, extra: Partial<S
 
 function snap(artifacts: StoredArtifact[], turns = 4): ConversationSnapshot {
   const messages = Array.from({ length: turns * 2 }, (_, i) => msg(i + 1));
-  return { id: 'c', title: 't', summary: null, summaryUptoSeq: 0, state: {}, deletedAt: null, lastSeq: messages.length, messages, artifacts, artifactCount: artifacts.length };
+  return { id: 'c', title: 't', summary: null, summaryUptoSeq: 0, state: {}, deletedAt: null, lastSeq: messages.length, messages, artifacts, artifactCount: artifacts.length, ledger: null, ledgerUptoSeq: 0, workspace: null, workspaceRev: 0 };
 }
 
 describe('word matching (note 17 §3.1: Unicode word boundary + NFC)', () => {

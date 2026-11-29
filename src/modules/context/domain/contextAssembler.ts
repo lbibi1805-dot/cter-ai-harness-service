@@ -1,6 +1,7 @@
 import { ConversationRole, normalizeHistory, type ConversationTurn } from '../../ai';
 import {
   ArtifactKind,
+  ContextMode,
   MessageKind,
   MessageRole,
   ResolvedRefSource,
@@ -34,11 +35,23 @@ import {
   HOT_WINDOW_MAX_IMAGES_PER_TURN,
   SUMMARY_HEADER,
   ambiguityInstruction,
+  summaryRangeLabel,
+  turnLabel,
 } from './constants/context.constants';
 import { ArtifactResolverMode } from './enums/context.enums';
 import { containsWord, maskCompounds } from './helpers/textMatch.helper';
 import type { ResolveResult } from './interfaces/artifactResolver.interface';
-import type { AssembleInput, AssembledContext, CompactionPlan, ContextSettings, HistoryTurnDraft, HotWindowSlot } from './interfaces/context.interface';
+import { emptyLedger, parseLedger, renderConversationState } from './factLedger';
+import type {
+  AssembleInput,
+  AssembledContext,
+  CompactionPlan,
+  ContextSettings,
+  HistoryTurnDraft,
+  HotWindowSlot,
+  JitSection,
+  JitSelection,
+} from './interfaces/context.interface';
 
 export { artifactAlias, turnOf } from './artifactMetadata';
 
@@ -71,9 +84,11 @@ function isEmpty(snapshot: ConversationSnapshot | null): snapshot is null {
   return !snapshot || (snapshot.messages.length === 0 && snapshot.artifacts.length === 0 && !snapshot.summary);
 }
 
-/** Layer ② alone (layout V2: first history turn). */
+/** Layer ② alone (layout V2: first history turn), headed by the turns it covers (`[T1–T12]`). */
 export function buildSummary(snapshot: ConversationSnapshot | null): string {
-  return snapshot?.summary?.trim() ?? '';
+  const summary = snapshot?.summary?.trim();
+  if (!summary) return '';
+  return `${summaryRangeLabel(turnOf(snapshot!.summaryUptoSeq) ?? 1)}\n${summary}`;
 }
 
 function registryLines(snapshot: ConversationSnapshot, settings: ContextSettings): string[] {
@@ -88,11 +103,14 @@ export function buildRegistry(snapshot: ConversationSnapshot | null, settings: C
   return lines.length > 0 ? [MEMORY_HEADER, ...lines].join('\n') : '';
 }
 
-/** Layout V1 — layers ② + ③ as one system-prompt block (summary, one line per artifact); the source rule is in prompts/policies/conversation.md. */
-export function buildMemory(snapshot: ConversationSnapshot | null, settings: ContextSettings): string {
+/**
+ * Layout V1 — layers ② + ③ as one system-prompt block (summary, one line per artifact); the source rule is in
+ * prompts/policies/conversation.md. `withSummary` false = mode `reply` (the chain replaces the summary).
+ */
+export function buildMemory(snapshot: ConversationSnapshot | null, settings: ContextSettings, withSummary = true): string {
   if (isEmpty(snapshot)) return '';
   const parts: string[] = [];
-  if (snapshot.summary?.trim()) parts.push(SUMMARY_HEADER, snapshot.summary.trim());
+  if (withSummary && snapshot.summary?.trim()) parts.push(SUMMARY_HEADER, buildSummary(snapshot));
   parts.push(...registryLines(snapshot, settings));
   return [MEMORY_HEADER, ...parts].join('\n');
 }
@@ -109,16 +127,20 @@ function groupByMessage(artifacts: StoredArtifact[], keep: (a: StoredArtifact) =
 /**
  * Layer ④ before images are loaded: the text turns of `buildHistory`, each carrying the image artifacts of its
  * message (user images on a user turn, C4 PNGs on the assistant turn that drew them) for the hot window.
+ * Every message is labelled with its turn (`[T5] …`, 04 §3) so the model can tell which turn came later.
+ * `messages` = the reply chain in mode `reply` (03 §3); the snapshot's unsummarized messages otherwise.
  */
-export function buildHistoryDrafts(snapshot: ConversationSnapshot | null): HistoryTurnDraft[] {
-  if (!snapshot) return [];
+export function buildHistoryDrafts(snapshot: ConversationSnapshot | null, messages: readonly StoredMessage[] | undefined = snapshot?.messages): HistoryTurnDraft[] {
+  if (!snapshot || !messages) return [];
   const labelled = groupByMessage(snapshot.artifacts, (a) => a.kind === ArtifactKind.USER_IMAGE);
   const loadable = groupByMessage(snapshot.artifacts, (a) => !!a.objectKey && (a.kind === ArtifactKind.USER_IMAGE || a.kind === ArtifactKind.C4_PNG));
-  const turns = snapshot.messages
-    .filter((m) => m.kind !== MessageKind.SUMMARY)
+  // Summary notes and workspace command turns (`/state`, `/file`…) are not conversation.
+  const turns = messages
+    .filter((m) => m.kind !== MessageKind.SUMMARY && m.kind !== MessageKind.WORKSPACE)
     .map((m): HistoryTurnDraft => {
       const labels = (labelled.get(m.id) ?? []).map((a) => `[${IMAGE_IN_HISTORY_LABEL}: ${artifactAlias(a)}${a.caption ? ` — ${oneLine(a.caption, REGISTRY_TEXT_MAX_CHARS)}` : ''}]`);
-      const text = [m.text, ...labels].filter((s) => s.trim()).join('\n');
+      const body = [m.text, ...labels].filter((s) => s.trim()).join('\n');
+      const text = body ? `${turnLabel(turnOf(m.seq)!)} ${body}` : '';
       const isUser = m.role === MessageRole.USER;
       const images = (loadable.get(m.id) ?? []).filter((a) => (isUser ? a.kind === ArtifactKind.USER_IMAGE : a.kind === ArtifactKind.C4_PNG));
       return { role: isUser ? ConversationRole.USER : ConversationRole.ASSISTANT, text, ...(images.length ? { images } : {}) };
@@ -158,26 +180,6 @@ export function capHotWindow(slots: HotWindowSlot[], budget: number, picked: Rea
 }
 
 // ── ⑤ just-in-time artifacts ───────────────────────────────────────────────
-
-/** One inlined text block, in relevance order (the budget cuts the tail first). */
-export interface JitSection {
-  artifact: StoredArtifact;
-  /** Level shown in the heading (spec cut per level). */
-  level?: string;
-  body: string;
-}
-
-export interface JitAmbiguity {
-  choices: StoredArtifact[];
-  /** The default the model answers with meanwhile (newest choice). */
-  fallback: StoredArtifact;
-}
-
-export interface JitSelection {
-  images: StoredArtifact[];
-  sections: JitSection[];
-  ambiguity: JitAmbiguity | null;
-}
 
 const EMPTY_SELECTION: JitSelection = { images: [], sections: [], ambiguity: null };
 
@@ -352,16 +354,33 @@ function placeHotWindow(drafts: HistoryTurnDraft[], jitAll: StoredArtifact[], in
   return { slots, jitImages, inHistory: jitAll.filter((a) => inWindow.has(a.id)) };
 }
 
+/** Turn `[Tn]` of the question about to be asked. */
+export function currentTurnOf(snapshot: ConversationSnapshot | null): number {
+  return turnOf((snapshot?.lastSeq ?? 0) + 1)!;
+}
+
+/**
+ * ⑤' CONVERSATION STATE (04 §4): the ledger (when CONTEXT_LEDGER_ENABLED) and, once there is an earlier turn, the
+ * label of the current one. The same ledger in both modes (Q2: the whole conversation's facts).
+ */
+export function buildState(snapshot: ConversationSnapshot | null, settings: ContextSettings): { state: string; ledger: AssembledContext['ledger'] } {
+  const ledger = settings.ledger.enabled && snapshot ? parseLedger(snapshot.ledger) : emptyLedger();
+  const turn = snapshot && snapshot.lastSeq > 0 ? currentTurnOf(snapshot) : null;
+  return { state: renderConversationState(ledger, settings.ledger, turn), ledger };
+}
+
 export function assembleContext(input: AssembleInput): AssembledContext {
   const resolution = input.resolution ?? resolveForSnapshot(input.snapshot, input.question, input.settings, input.refIds);
   const selection = selectJit(input.snapshot, input.question, input.settings, resolution);
   const hints = buildRetrievalHints(input, selection.images);
-  const drafts = buildHistoryDrafts(input.snapshot);
+  const reply = input.replyChain !== undefined;
+  const drafts = buildHistoryDrafts(input.snapshot, reply ? input.replyChain : undefined);
   const window = placeHotWindow(drafts, selection.images, input);
+  const { state, ledger } = buildState(input.snapshot, input.settings);
   return {
     history: drafts.map(({ role, text }) => ({ role, text })),
-    memory: buildMemory(input.snapshot, input.settings),
-    summary: buildSummary(input.snapshot),
+    memory: buildMemory(input.snapshot, input.settings, !reply),
+    summary: reply ? '' : buildSummary(input.snapshot),
     registry: buildRegistry(input.snapshot, input.settings),
     jitText: buildJitText({ ...selection, images: window.jitImages }, input.currentImageCount, input.settings.jitMaxChars, window.inHistory),
     jitImages: window.jitImages,
@@ -369,6 +388,11 @@ export function assembleContext(input: AssembleInput): AssembledContext {
     retrievalQuery: buildRetrievalQuery(input, hints),
     retrievalHints: hints,
     resolvedRefs: input.snapshot ? toResolvedRefs(resolution) : null,
+    mode: reply ? ContextMode.REPLY : ContextMode.FULL,
+    turn: currentTurnOf(input.snapshot),
+    state,
+    ledger,
+    workspace: input.workspace ?? '',
   };
 }
 

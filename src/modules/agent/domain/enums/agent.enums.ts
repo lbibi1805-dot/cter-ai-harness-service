@@ -11,7 +11,7 @@ export enum AgentStopReason {
   TIME_LIMIT = 'time-limit',
 }
 
-/** Tool names exposed to the model. All tools are read-only. */
+/** Tool names exposed to the model. Research tools are read-only; code tools only STAGE changes (committed with the turn). */
 export enum AgentToolName {
   SEARCH_VAULT = 'search_vault',
   READ_DOCUMENT = 'read_document',
@@ -21,6 +21,13 @@ export enum AgentToolName {
   GET_ARTIFACT = 'get_artifact',
   /** Renders a PlantUML block and returns OK or the syntax error (12/11 plan 03 §4); own budget. */
   VALIDATE_DIAGRAM = 'validate_diagram',
+  /** Code workspace (context v2 — 07 §5.1), added per request for a coding turn; own budget. */
+  LIST_FILES = 'list_files',
+  READ_FILE = 'read_file',
+  SEARCH_WORKSPACE = 'search_workspace',
+  PROPOSE_PATCH = 'propose_patch',
+  RECORD_ATTEMPT = 'record_attempt',
+  UPDATE_PLAN = 'update_plan',
 }
 
 /** Which budget a tool call counts against (12/11 plan 03 §4: diagram checks never use up research calls). */
@@ -29,6 +36,8 @@ export enum ToolBudgetGroup {
   RESEARCH = 'research',
   /** AGENT_MAX_DIAGRAM_VALIDATIONS. */
   DIAGRAM = 'diagram',
+  /** AGENT_MAX_CODE_TOOL_CALLS (context v2 — 07): workspace tools never use up research calls. */
+  CODE = 'code',
 }
 
 /** Why an agent request was answered by the single-shot path instead. */

@@ -1,0 +1,6 @@
+export const LIST_FILES_DESCRIPTION = 'List the files of THIS conversation\'s code workspace: path, CURRENT version, size, language, turn of the last change, purpose. The workspace is the source of truth for code (newer than anything in the history).';
+export const READ_FILE_DESCRIPTION = 'Read the CURRENT version of one workspace file with line numbers. Optional range "10-40". Always read a file before patching it.';
+export const SEARCH_WORKSPACE_DESCRIPTION = 'Find a text (case-insensitive substring) in every current workspace file; returns path:line: text.';
+export const PROPOSE_PATCH_DESCRIPTION = 'Stage a change, saved only with your final answer. Either {path, baseVersion, search, replace}: search must occur EXACTLY ONCE in the current version baseVersion (copy it from read_file, without line numbers); or {path, newFile} for a file that does not exist yet. A refusal says why: read the file again and retry.';
+export const RECORD_ATTEMPT_DESCRIPTION = 'Record the debug attempt you are proposing (bugId from the Debug Journal, or a new error signature), with your hypothesis and the change. It stays pending until the user reports back. Never repeat an attempt marked ❌.';
+export const UPDATE_PLAN_DESCRIPTION = 'Update the task plan: optional goal and steps [{id?, title, status: todo|doing|done|dropped}]. Steps with an id are updated, others added.';

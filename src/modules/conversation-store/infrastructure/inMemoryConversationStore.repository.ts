@@ -1,5 +1,5 @@
 import type { ConversationStore } from '../domain/conversationStore.port';
-import { TitleSource } from '../domain/enums/conversation.enums';
+import { ContextMode, TitleSource } from '../domain/enums/conversation.enums';
 import type {
   ArtifactDetail,
   ArtifactEnrichment,
@@ -13,25 +13,12 @@ import type {
   PendingWorkflow,
   PinnedArtifactsOptions,
   RenamedConversation,
+  StoredMessage,
   TurnWrite,
 } from '../domain/interfaces/conversation.interface';
 import { pageOfMessages } from './helpers/conversationRow.helper';
+import type { MemoryConversation } from './interfaces/inMemoryConversation.interface';
 
-interface MemoryConversation {
-  id: string;
-  title: string | null;
-  /** User-given name (migration 009); null = show `title`. */
-  displayTitle: string | null;
-  summary: string | null;
-  summaryUptoSeq: number;
-  state: Record<string, unknown>;
-  createdAt: Date;
-  updatedAt: Date;
-  deletedAt: Date | null;
-  purgeAfter: Date | null;
-  messages: MessageDetail[];
-  artifacts: ArtifactDetail[];
-}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -53,16 +40,20 @@ export class InMemoryConversationStore implements ConversationStore {
       state: structuredClone(c.state),
       deletedAt: c.deletedAt?.toISOString() ?? null,
       lastSeq: c.messages.at(-1)?.seq ?? 0,
-      messages: unsummarized.slice(-maxMessages).map(({ id: mid, seq, role, kind, text }) => ({ id: mid, seq, role, kind, text })),
+      messages: unsummarized.slice(-maxMessages).map(storedMessageOf),
       artifacts: this.window(c, maxArtifacts, pinned).map((a) => ({ ...a, messageSeq: this.seqOf(c, a.messageId) })),
       artifactCount: c.artifacts.length,
+      ledger: structuredClone(c.ledger),
+      ledgerUptoSeq: c.ledgerUptoSeq,
+      workspace: structuredClone(c.workspace),
+      workspaceRev: c.workspaceRev,
     };
   }
 
   async recordTurn(turn: TurnWrite): Promise<void> {
     let c = this.conversations.get(turn.conversationId);
     if (!c) {
-      c = { id: turn.conversationId, title: turn.title, displayTitle: null, summary: null, summaryUptoSeq: 0, state: {}, createdAt: this.now(), updatedAt: this.now(), deletedAt: null, purgeAfter: null, messages: [], artifacts: [] };
+      c = { id: turn.conversationId, title: turn.title, displayTitle: null, summary: null, summaryUptoSeq: 0, state: {}, ledger: null, ledgerUptoSeq: 0, workspace: null, workspaceRev: 0, createdAt: this.now(), updatedAt: this.now(), deletedAt: null, purgeAfter: null, messages: [], artifacts: [] };
       this.conversations.set(c.id, c);
     }
     c.updatedAt = this.now();
@@ -73,7 +64,11 @@ export class InMemoryConversationStore implements ConversationStore {
         provider: m.provider ?? null, model: m.model ?? null, mode: m.mode ?? null, promptVersion: m.promptVersion ?? null,
         tokensIn: m.tokensIn ?? null, tokensOut: m.tokensOut ?? null, tokensCached: m.tokensCached ?? null, ttftMs: m.ttftMs ?? null, latencyMs: m.latencyMs ?? null,
         sources: m.sources ?? null, resolvedRefs: m.resolvedRefs ?? null,
-        intent: m.intent ?? null, intentConfidence: m.intentConfidence ?? null, createdAt: this.now().toISOString(),
+        intent: m.intent ?? null, intentConfidence: m.intentConfidence ?? null,
+        // Same rule as the SQL store: a reply link only to a message of this conversation.
+        ...(m.replyToMessageId && c.messages.some((x) => x.id === m.replyToMessageId) ? { replyToMessageId: m.replyToMessageId } : {}),
+        contextMode: m.contextMode ?? ContextMode.FULL, contextManifest: m.contextManifest ?? null,
+        createdAt: this.now().toISOString(),
       });
     }
     let ordinal = c.artifacts.at(-1)?.ordinal ?? 0;
@@ -84,6 +79,10 @@ export class InMemoryConversationStore implements ConversationStore {
         dataJson: a.dataJson ?? null, sha256: a.sha256 ?? null, sizeBytes: a.sizeBytes ?? null, createdAt: this.now().toISOString(),
         label: a.label ?? null, level: a.level ?? null, owner: a.owner ?? null, parentArtifactId: a.parentArtifactId ?? null, version: a.version ?? 1,
       });
+    }
+    if (turn.workspace && c.workspaceRev === turn.workspace.expectedRev) {
+      c.workspace = structuredClone(turn.workspace.value);
+      c.workspaceRev = turn.workspace.rev;
     }
     if (turn.state) {
       for (const [key, value] of Object.entries(turn.state)) {
@@ -196,6 +195,21 @@ export class InMemoryConversationStore implements ConversationStore {
     return true;
   }
 
+  async saveLedger(id: string, ledger: unknown, uptoSeq: number, expectedUptoSeq: number): Promise<boolean> {
+    const c = this.conversations.get(id);
+    if (!c || c.ledgerUptoSeq !== expectedUptoSeq) return false;
+    c.ledger = structuredClone(ledger);
+    c.ledgerUptoSeq = uptoSeq;
+    return true;
+  }
+
+  async loadMessagesByIds(conversationId: string, ids: string[]): Promise<StoredMessage[]> {
+    const c = this.conversations.get(conversationId);
+    if (!c || ids.length === 0) return [];
+    const turns = new Set(c.messages.filter((m) => ids.includes(m.id)).map((m) => Math.ceil(m.seq / 2)));
+    return c.messages.filter((m) => turns.has(Math.ceil(m.seq / 2))).map(storedMessageOf);
+  }
+
   async setState(id: string, key: string, value: Record<string, unknown> | null, title: string): Promise<void> {
     if (!this.conversations.has(id)) await this.recordTurn({ conversationId: id, title, messages: [], artifacts: [] });
     const c = this.conversations.get(id)!;
@@ -217,6 +231,8 @@ export class InMemoryConversationStore implements ConversationStore {
   /** Newest `max` artifacts plus the newest `pinned.max` of the pinned kinds (same rule as the SQL store), by ordinal. */
   private window(c: MemoryConversation, max: number, pinned?: PinnedArtifactsOptions): ArtifactDetail[] {
     const keep = new Set(c.artifacts.slice(-max).map((a) => a.id));
+    // Same rule as the SQL store: the current version of every workspace file is always loaded.
+    for (const id of workspaceArtifactIds(c.workspace)) keep.add(id);
     const kinds = new Set<string>(pinned?.kinds ?? []);
     const pinnedRows = pinned?.max ? c.artifacts.filter((a) => kinds.has(a.kind)).slice(-pinned.max) : [];
     for (const a of pinnedRows) keep.add(a.id);
@@ -231,6 +247,15 @@ export class InMemoryConversationStore implements ConversationStore {
   private seqOf(c: MemoryConversation, messageId: string | null): number | null {
     return messageId ? c.messages.find((m) => m.id === messageId)?.seq ?? null : null;
   }
+}
+
+function workspaceArtifactIds(workspace: unknown): string[] {
+  const files = (workspace as { files?: unknown } | null)?.files;
+  return Array.isArray(files) ? files.map((f) => (f as { artifactId?: unknown })?.artifactId).filter((id): id is string => typeof id === 'string') : [];
+}
+
+function storedMessageOf(m: MessageDetail): StoredMessage {
+  return { id: m.id, seq: m.seq, role: m.role, kind: m.kind, text: m.text, ...(m.replyToMessageId ? { replyToMessageId: m.replyToMessageId } : {}) };
 }
 
 function titleOf(c: MemoryConversation): { title: string | null; titleSource: TitleSource } {

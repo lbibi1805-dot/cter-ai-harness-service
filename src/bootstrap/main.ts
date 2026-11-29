@@ -99,7 +99,11 @@ export async function main(): Promise<void> {
   const context = conversations.store && conversations.service
     ? createContextModule(
         { settings: config.context.settings, aux: config.context.aux, timeouts: config.context.timeouts, systemPrompt: config.prompts.systemPrompt },
-        { invocation: ai.invocation, store: conversations.store, conversations: conversations.service, isProviderConfigured, auxResolver: routing.auxResolver },
+        {
+          invocation: ai.invocation, store: conversations.store, conversations: conversations.service, isProviderConfigured, auxResolver: routing.auxResolver,
+          // Coding turns (context v2 — 07): skill.code.* + domain.react, added to the tail of those turns only.
+          ...(config.prompts.registry ? { codePrompts: (id: string) => config.prompts.registry!.skill(id)?.body ?? config.prompts.registry!.domain(id)?.body ?? null } : {}),
+        },
       )
     : null;
 
@@ -146,11 +150,21 @@ export async function main(): Promise<void> {
   // File Q&A renders a PDF (loose math normalization there); Canvas replies get the client-formatted text.
   // Canvas polling is background work (long PDF answers): CANVAS_DEADLINE_MS instead of the interactive CHAT_DEADLINE_MS.
   const jobDeps = { catalog: ai.catalog, state, answers: orchestrator, deadlineMs: config.ai.latency?.canvasDeadlineMs ?? DEFAULT_AI_LATENCY.canvasDeadlineMs };
+  const canvasTurns = config.context.canvasContextEnabled ? context?.turns : undefined;
+  if (config.context.canvasContextEnabled && !canvasTurns) {
+    logger.warn('[conv] CANVAS_CONTEXT_ENABLED=true but the conversation store is off (CONVERSATION_STORE_ENABLED + CHAT_API_TOKEN) — Canvas answers stay stateless');
+  } else if (canvasTurns) {
+    logger.info('[conv] Canvas conversations answer with server-side context (CANVAS_CONTEXT_ENABLED)');
+  }
   const staleThresholdMs = config.ai.timeoutMs * (config.ai.maxRetryCount + STALE_RETRY_MARGIN);
   const polling = createPollingModule(
     { intervalMs: config.polling.intervalMs, accounts: config.accounts, database: config.database, adminToken: config.http.adminToken, cursorFlushMs: config.polling.cursorFlushMs },
     {
-      jobs: [createFileQaJob(config.canvasFolders, { ...jobDeps, notifier }), createConversationPoller({ ...jobDeps, answers: clientAnswers })],
+      jobs: [
+        createFileQaJob(config.canvasFolders, { ...jobDeps, notifier }),
+        // Context engineering on Canvas (context v2 — 08): entry stays the Canvas poll, the memory is the server's.
+        createConversationPoller({ ...jobDeps, answers: clientAnswers, ...(canvasTurns ? { turns: canvasTurns } : {}) }),
+      ],
       validateKeys: () => ai.configuredAdapters.validateKeys(),
       beforeTick: () => {
         for (const record of state.resetStaleProcessing(staleThresholdMs)) logger.staleReset(record.fileName, record.updatedAt);

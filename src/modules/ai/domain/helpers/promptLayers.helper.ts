@@ -35,14 +35,20 @@ export function summaryTurns(summary: string | undefined): ConversationTurn[] {
  * (producer side, used by the context module):
  * - V1: `memory` = summary + registry (the consumer appends it to the system prompt);
  * - V2: summary → first history turns, registry → in front of the JIT artifacts (tail).
+ * `state` (⑤' CONVERSATION STATE: ledger + current turn label) changes every turn, so in both layouts it goes to
+ * the tail, after the registry and before the JIT artifacts — near the question, never in the cached prefix. The
+ * coding turn's `workspace` (⑤'': code skills + WORKSPACE, context v2 — 07 §4) follows the state.
  */
 export function layoutConversationMemory(
   content: PromptContent,
-  layers: { summary?: string; registry?: string; memoryV1?: string },
+  layers: { summary?: string; registry?: string; memoryV1?: string; state?: string; workspace?: string },
   layout: PromptCacheLayout,
 ): PromptContent {
-  if (layout === PromptCacheLayout.V1) return { ...content, memory: layers.memoryV1 || undefined };
-  const tail = [layers.registry, content.jitContext].filter((s) => s?.trim()).join('\n\n');
+  if (layout === PromptCacheLayout.V1) {
+    const tail = [layers.state, layers.workspace, content.jitContext].filter((s) => s?.trim()).join('\n\n');
+    return { ...content, memory: layers.memoryV1 || undefined, jitContext: tail || undefined };
+  }
+  const tail = [layers.registry, layers.state, layers.workspace, content.jitContext].filter((s) => s?.trim()).join('\n\n');
   return {
     ...content,
     history: [...summaryTurns(layers.summary), ...(content.history ?? [])],

@@ -10,6 +10,7 @@ import {
 import { ArtifactKind, MessageKind, MessageRole, type ConversationSnapshot, type StoredArtifact, type StoredMessage } from '../../../../src/modules/conversation-store';
 import { PromptPreparer, RagAvailability } from '../../../../src/modules/ai';
 import { PromptCacheLayout } from '../../../../src/modules/ai/domain/enums/promptLayout.enums';
+import { layoutConversationMemory } from '../../../../src/modules/ai/domain/helpers/promptLayers.helper';
 import { CitationPromptBuilder } from '../../../../src/modules/retrieval';
 
 const S = DEFAULT_CONTEXT_SETTINGS;
@@ -23,7 +24,7 @@ function art(ordinal: number, kind: ArtifactKind, messageSeq: number, extra: Par
 }
 
 function snap(messages: StoredMessage[], artifacts: StoredArtifact[] = [], summary: string | null = null, summaryUptoSeq = 0): ConversationSnapshot {
-  return { id: 'c', title: 't', summary, summaryUptoSeq, state: {}, deletedAt: null, lastSeq: messages.at(-1)?.seq ?? 0, messages, artifacts, artifactCount: artifacts.length };
+  return { id: 'c', title: 't', summary, summaryUptoSeq, state: {}, deletedAt: null, lastSeq: messages.at(-1)?.seq ?? 0, messages, artifacts, artifactCount: artifacts.length, ledger: null, ledgerUptoSeq: 0, workspace: null, workspaceRev: 0 };
 }
 
 describe('Context Assembler: layers', () => {
@@ -37,13 +38,17 @@ describe('Context Assembler: layers', () => {
     const ctx = assembleContext({ snapshot: s, question: 'tiếp tục', currentImageCount: 0, currentImageNotes: [], settings: S });
     expect(ctx.memory).toContain('## CONVERSATION MEMORY');
     expect(ctx.memory.indexOf('Mục tiêu: ôn C4')).toBeLessThan(ctx.memory.indexOf('[A1] user_image · turn 1 · "Đề bài hệ thống đặt vé, 5 NFR"'));
-    expect(ctx.history[0]).toEqual({ role: 'user', text: 'Đây là đề bài\n[ảnh đính kèm: A1 — Đề bài hệ thống đặt vé, 5 NFR]' });
+    expect(ctx.history[0]).toEqual({ role: 'user', text: '[T1] Đây là đề bài\n[ảnh đính kèm: A1 — Đề bài hệ thống đặt vé, 5 NFR]' });
+    expect(ctx.history[3]).toEqual({ role: 'assistant', text: '[T2] Trả lời' });
     expect(ctx.history).toHaveLength(4);
   });
 
   it('a new conversation has no memory, no history, the plain question as RAG query', () => {
     const ctx = assembleContext({ snapshot: null, question: 'mutex là gì', currentImageCount: 0, currentImageNotes: [], settings: S });
-    expect(ctx).toEqual({ history: [], memory: '', summary: '', registry: '', jitText: '', jitImages: [], hotWindow: [], retrievalQuery: 'mutex là gì', retrievalHints: [], resolvedRefs: null });
+    expect(ctx).toEqual({
+      history: [], memory: '', summary: '', registry: '', jitText: '', jitImages: [], hotWindow: [], retrievalQuery: 'mutex là gì', retrievalHints: [], resolvedRefs: null,
+      mode: 'full', turn: 1, state: '', ledger: { v: 1, nextId: 1, facts: [], archived: [] }, workspace: '',
+    });
   });
 
   it('registry is capped to the newest lines', () => {
@@ -230,5 +235,63 @@ describe('Context Assembler: hot window (note 18 step 5)', () => {
     expect(turnN.history.slice(0, startN).every((t) => !('images' in t))).toBe(true);
     // The window slid: turn n's user image pair is now outside it, the drawing is still inside.
     expect(turnN1.hotWindow.map((s) => s.turnIndex)).toEqual([7]);
+  });
+});
+
+describe('Context Assembler v2 (planning 22/11 context v2): [Tn] labels, ⑤\' state, reply mode', () => {
+  const ledger = {
+    v: 1, nextId: 3, archived: [],
+    facts: [
+      { id: 'F1', key: 'database', statement: 'Dùng PostgreSQL', kind: 'decision', source: 'user', turn: 1, seq: 1, status: 'superseded', supersededBy: 'F2', changedAtTurn: 3 },
+      { id: 'F2', key: 'database', statement: 'Dùng MongoDB', kind: 'decision', source: 'user', turn: 3, seq: 5, status: 'active' },
+    ],
+  };
+  const withLedger = (s: ConversationSnapshot): ConversationSnapshot => ({ ...s, ledger, ledgerUptoSeq: s.lastSeq });
+  const six = [msg(1, 'dùng PostgreSQL'), msg(2, 'ok PG'), msg(3, 'OAuth là gì'), msg(4, 'OAuth là…'), msg(5, 'không, dùng MongoDB'), msg(6, 'ok Mongo')];
+
+  it('full (default): every turn labelled, the state block lists current vs changed facts and labels the question', () => {
+    const ctx = assembleContext({ snapshot: withLedger(snap(six)), question: 'vẽ ERD', currentImageCount: 0, currentImageNotes: [], settings: S });
+    expect(ctx.mode).toBe('full');
+    expect(ctx.turn).toBe(4);
+    expect(ctx.history.map((t) => t.text)).toEqual(['[T1] dùng PostgreSQL', '[T1] ok PG', '[T2] OAuth là gì', '[T2] OAuth là…', '[T3] không, dùng MongoDB', '[T3] ok Mongo']);
+    expect(ctx.state).toContain('- [F2] (T3) database · decision: Dùng MongoDB');
+    expect(ctx.state).toContain('- [F1] (T1) database: Dùng PostgreSQL → thay bởi F2 ở T3');
+    expect(ctx.state.endsWith('[T4] = câu hỏi hiện tại (lượt mới nhất — nếu khác các lượt trước thì lượt này thắng).')).toBe(true);
+  });
+
+  it('CONTEXT_LEDGER_ENABLED=false: no facts rendered, only the current-turn label', () => {
+    const settings = { ...S, ledger: { ...S.ledger, enabled: false } };
+    const ctx = assembleContext({ snapshot: withLedger(snap(six)), question: 'vẽ ERD', currentImageCount: 0, currentImageNotes: [], settings });
+    expect(ctx.state).toBe('[T4] = câu hỏi hiện tại (lượt mới nhất — nếu khác các lượt trước thì lượt này thắng).');
+    expect(ctx.ledger.facts).toEqual([]);
+  });
+
+  it('reply: only the chain in history (no summary), the same ledger, the same turn number', () => {
+    const s = withLedger(snap(six, [], 'Tóm tắt cũ', 0));
+    const chain = [six[0], six[1], six[4], six[5]];
+    const ctx = assembleContext({ snapshot: s, question: 'vẽ ERD', currentImageCount: 0, currentImageNotes: [], settings: S, replyChain: chain });
+    expect(ctx.mode).toBe('reply');
+    expect(ctx.history.map((t) => t.text)).toEqual(['[T1] dùng PostgreSQL', '[T1] ok PG', '[T3] không, dùng MongoDB', '[T3] ok Mongo']);
+    expect(ctx.history.some((t) => t.text.includes('OAuth'))).toBe(false);
+    expect(ctx.summary).toBe('');
+    expect(ctx.memory).not.toContain('Tóm tắt cũ');
+    expect(ctx.state).toContain('[F2]');
+    expect(ctx.turn).toBe(4);
+  });
+
+  it('the summary is headed by the turns it covers', () => {
+    const ctx = assembleContext({ snapshot: snap([msg(5, 'x'), msg(6, 'y')], [], 'S', 4), question: 'q', currentImageCount: 0, currentImageNotes: [], settings: S });
+    expect(ctx.summary).toBe('[T1–T2]\nS');
+  });
+});
+
+describe('prompt layout of the ⑤\' state block (04 §4)', () => {
+  it('V2: registry → state → JIT in the tail; V1: state before the JIT in the tail, never in the system prompt', () => {
+    const content = { textContent: 'q', imageBuffers: [], history: [], jitContext: 'JIT' };
+    const layers = { summary: 'SUM', registry: 'REG', memoryV1: 'MEM', state: 'STATE' };
+    expect(layoutConversationMemory(content, layers, PromptCacheLayout.V2).jitContext).toBe('REG\n\nSTATE\n\nJIT');
+    const v1 = layoutConversationMemory(content, layers, PromptCacheLayout.V1);
+    expect(v1).toMatchObject({ memory: 'MEM', jitContext: 'STATE\n\nJIT' });
+    expect(layoutConversationMemory({ ...content, jitContext: undefined }, { registry: '' }, PromptCacheLayout.V2).jitContext).toBeUndefined();
   });
 });

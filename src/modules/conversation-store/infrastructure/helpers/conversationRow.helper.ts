@@ -1,4 +1,4 @@
-import { ArtifactKind, MessageKind, MessageRole, TitleSource } from '../../domain/enums/conversation.enums';
+import { ArtifactKind, ContextMode, MessageKind, MessageRole, TitleSource } from '../../domain/enums/conversation.enums';
 import type { ArtifactDetail, MessageDetail, ResolvedRefs, StoredArtifact, StoredMessage } from '../../domain/interfaces/conversation.interface';
 
 type Row = Record<string, unknown>;
@@ -41,7 +41,13 @@ export function toStoredMessage(row: Row): StoredMessage {
     role: row.role as MessageRole,
     kind: (row.kind as MessageKind) ?? MessageKind.CHAT,
     text: String(row.text ?? ''),
+    ...(row.reply_to_message_id ? { replyToMessageId: String(row.reply_to_message_id) } : {}),
   };
+}
+
+/** `messages.context_mode`; anything unknown (or an older row) reads as `full`. */
+export function contextModeOf(value: unknown): ContextMode {
+  return value === ContextMode.REPLY ? ContextMode.REPLY : ContextMode.FULL;
 }
 
 export function toMessageDetail(row: Row): MessageDetail {
@@ -60,6 +66,8 @@ export function toMessageDetail(row: Row): MessageDetail {
     resolvedRefs: parseJson<ResolvedRefs | null>(row.resolved_refs, null),
     intent: strOrNull(row.intent),
     intentConfidence: numOrNull(row.intent_confidence),
+    contextMode: contextModeOf(row.context_mode),
+    contextManifest: parseJson(row.context_manifest, null),
     createdAt: toIso(row.created_at),
   };
 }

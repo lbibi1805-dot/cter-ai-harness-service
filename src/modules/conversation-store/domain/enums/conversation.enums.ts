@@ -8,6 +8,8 @@ export enum MessageKind {
   C4 = 'c4',
   C4_REVIEW = 'c4_review',
   SUMMARY = 'summary',
+  /** A workspace command turn (`/state`, `/file`, `/forget`, `/bug`): answered without a model, kept out of the history. */
+  WORKSPACE = 'workspace',
 }
 
 export enum ArtifactKind {
@@ -21,6 +23,19 @@ export enum ArtifactKind {
   DESIGN_DISCUSSION = 'design_discussion',
   /** A design answered in normal chat (markdown, not /c4): {systemName, elements[], decisions[]}. */
   DESIGN_NOTE = 'design_note',
+  /** One version of one file of the code workspace (context v2 — 07): {path, language, code, baseVersion, origin}. */
+  CODE_FILE = 'code_file',
+}
+
+/**
+ * Which context a question was answered with (`messages.context_mode`, migration 010 — planning 22/11 context v2 03).
+ * Owned here (not in the context module) because it is a persisted message attribute and the store sits below context.
+ */
+export enum ContextMode {
+  /** Default: the whole conversation (summary + newest turns), as before. */
+  FULL = 'full',
+  /** "↩ Trả lời": only the reply chain of the message the user replied to. */
+  REPLY = 'reply',
 }
 
 /** How the artifact resolver picked the artifacts a question refers to (`messages.resolved_refs.source`). */

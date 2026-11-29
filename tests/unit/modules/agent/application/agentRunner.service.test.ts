@@ -3,6 +3,7 @@ import {
   AgentStopReason,
   AgentToolName,
   ModelTurnKind,
+  ToolBudgetGroup,
   type AgentTool,
   type ModelTurn,
   type ToolCallingModel,
@@ -180,5 +181,23 @@ describe('AgentRunner', () => {
     // The tool-call preamble is not part of the answer, so the client is told to drop it.
     expect(resets).toHaveBeenCalledTimes(1);
     expect(progress).toEqual(['answering', 'agent-tool:search_vault', 'answering']);
+  });
+});
+
+describe('AgentRunner — code workspace budget (context v2 — 07, ToolBudgetGroup.CODE)', () => {
+  const codeTool = (name: AgentToolName): AgentTool => ({ ...tool(name, async () => ({ content: `${name} ok`, sources: [] })), budgetGroup: ToolBudgetGroup.CODE });
+
+  it('code calls use AGENT_MAX_CODE_TOOL_CALLS, never the research budget; a code call satisfies minToolCalls', async () => {
+    const { model, received } = scriptedModel([
+      calls([AgentToolName.READ_FILE, { path: 'a' }], [AgentToolName.READ_FILE, { path: 'b' }], [AgentToolName.READ_FILE, { path: 'c' }]),
+      calls([AgentToolName.SEARCH_VAULT, { query: 'q' }]),
+      final('done'),
+    ]);
+    const result = await new AgentRunner([search], { ...BUDGET, maxToolCalls: 1, minToolCalls: 1, maxCodeToolCalls: 2 })
+      .run({ model, systemPrompt: 's', content: CONTENT, label: 'q', extraTools: [codeTool(AgentToolName.READ_FILE)] });
+    expect(received[1].outputs.map((o) => o.output)).toEqual(['read_file ok', 'read_file ok', BUDGET_EXHAUSTED_NOTE]);
+    expect(received[1].requireTool).toBe(false);                    // 2 code calls ≥ minToolCalls
+    expect(received[2].outputs[0].output).toBe('hits for q');        // the research budget was untouched
+    expect(result.steps.map((s) => s.tool)).toEqual(['read_file', 'read_file', 'search_vault']);
   });
 });

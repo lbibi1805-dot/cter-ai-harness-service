@@ -22,6 +22,9 @@ export const REPLY_VERIFY_PREFIX_CHARS = 64;
 
 /** Provider shown in an invalid-format reply when the request named none. */
 export const UNKNOWN_PROVIDER = 'unknown';
+
+/** Model recorded for a workspace command (`/state`…) answered without a model on Canvas (context v2 — 08). */
+export const CANVAS_WORKSPACE_MODEL = 'workspace';
 export const DEFAULT_ATTACHMENT_NAME = 'attachment';
 export const DEFAULT_IMAGE_MIME = 'image/png';
 export const IMAGE_MIME_PREFIX = 'image/';

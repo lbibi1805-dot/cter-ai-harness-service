@@ -9,11 +9,13 @@ export function createConversationPoller(deps: ConversationModuleDeps): Conversa
   return new ConversationPoller(deps.catalog, deps.state, deps.answers, {
     createClient: (account) => new ConversationClient(account.url, account.apiKey),
     ...(deps.deadlineMs !== undefined ? { deadlineMs: deps.deadlineMs } : {}),
+    ...(deps.turns ? { turns: deps.turns } : {}),
     ...deps.overrides,
   });
 }
 
 export { ConversationPoller } from './application/conversationPoller.service';
+export { canvasConversationUuid } from './application/helpers/canvasContext.helper';
 export * from './domain';
 export { ConversationClient } from './infrastructure/canvasConversationClient.adapter';
 export type { ConversationPollerDeps } from './application/interfaces/conversationPoller.interface';

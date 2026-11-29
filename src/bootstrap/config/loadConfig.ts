@@ -55,6 +55,7 @@ export function loadConfig(): AppConfig {
       minToolCalls: readInt('AGENT_MIN_TOOL_CALLS', DEFAULT_AGENT_BUDGET.minToolCalls),
       maxDurationMs: readInt('AGENT_MAX_DURATION_MS', DEFAULT_AGENT_BUDGET.maxDurationMs),
       maxDiagramValidations: readInt('AGENT_MAX_DIAGRAM_VALIDATIONS', DEFAULT_AGENT_MAX_DIAGRAM_VALIDATIONS),
+      maxCodeToolCalls: readInt('AGENT_MAX_CODE_TOOL_CALLS', DEFAULT_AGENT_BUDGET.maxCodeToolCalls ?? 0),
     },
     diagramGuard: {
       enabled: readBoolean('DIAGRAM_SYNTAX_GUARD_ENABLED', DEFAULT_DIAGRAM_GUARD_ENABLED),

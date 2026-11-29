@@ -1,5 +1,6 @@
 import { ValidationError } from '../../../../shared/errors';
 import { ConversationRole, normalizeHistory, type ConversationTurn, type PromptImage } from '../../../ai';
+import { ContextMode, isUuid } from '../../../conversation-store';
 import { DATA_URL, DEFAULT_MAX_CHAT_IMAGES, IMAGE_MIME_PREFIX, MAX_RAW_HISTORY_TURNS, MAX_REF_ARTIFACT_IDS, REF_ARTIFACT_ALIAS, REF_ARTIFACT_UUID } from '../constants/chat.constants';
 import { RawHistoryTurn, RawImage } from '../dto/chat.dto';
 import { ImagesTooLargeError } from '../errors/chat.errors';
@@ -84,4 +85,22 @@ export function parseUploadBody(body: unknown, maxImages: number): RawUpload[] {
     const declared = typeof image.mimeType === 'string' ? image.mimeType : dataUrl?.[1];
     return { data, ...(declared ? { mimeType: declared } : {}) };
   });
+}
+
+/**
+ * `contextMode` + `replyToMessageId` (planning 22/11 context v2 — 03 §4.1): absent mode = `full`; `reply` needs a
+ * `replyToMessageId` and a `conversationId`. Whether the message belongs to the conversation is checked by the
+ * context module (it needs the database).
+ */
+export function parseReplyContext(rawMode: unknown, rawReplyTo: unknown, conversationId: string | undefined): { contextMode?: ContextMode; replyToMessageId?: string } {
+  const allowed = Object.values(ContextMode) as string[];
+  const mode = optionalString(rawMode)?.toLowerCase();
+  if (rawMode !== undefined && rawMode !== null && (!mode || !allowed.includes(mode))) {
+    throw new ValidationError(`contextMode must be one of ${allowed.join(', ')}`);
+  }
+  const replyTo = optionalString(rawReplyTo);
+  if (rawReplyTo !== undefined && rawReplyTo !== null && (!replyTo || !isUuid(replyTo))) throw new ValidationError('replyToMessageId must be a UUID');
+  if (mode === ContextMode.REPLY && !replyTo) throw new ValidationError('contextMode "reply" needs replyToMessageId');
+  if (replyTo && !conversationId) throw new ValidationError('replyToMessageId needs the conversationId it belongs to');
+  return { ...(mode ? { contextMode: mode as ContextMode } : {}), ...(replyTo ? { replyToMessageId: replyTo.toLowerCase() } : {}) };
 }
