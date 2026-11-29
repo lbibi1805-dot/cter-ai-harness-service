@@ -99,7 +99,7 @@ describe('structure detection (U3)', () => {
 /** U6: every workbook format (values only, formulas never run). */
 describe('workbook readers (U6)', () => {
   it.each([
-    ['sales.xlsx', SourceFormat.XLSX, 'exceljs'], ['sales-macro.xlsm', SourceFormat.XLSX, 'exceljs'], ['sales.xls', SourceFormat.XLS, 'sheetjs'],
+    ['sales.xlsx', SourceFormat.XLSX, 'ooxml-stream'], ['sales-macro.xlsm', SourceFormat.XLSX, 'ooxml-stream'], ['sales.xls', SourceFormat.XLS, 'sheetjs'],
     ['sales.xlsb', SourceFormat.XLSB, 'sheetjs'], ['sales.ods', SourceFormat.ODS, 'sheetjs'], ['sales.fods', SourceFormat.ODS, 'sheetjs'],
     ['sales.numbers', SourceFormat.NUMBERS, 'sheetjs'], ['sales-2003.xml', SourceFormat.SPREADSHEET_XML, 'sheetjs'],
   ])('%s → 3 sheets, title row skipped, total row set aside', async (name, format, reader) => {
@@ -259,7 +259,9 @@ describe('safety and unsupported formats (U7, AC2)', () => {
   it('a zip inside the size limits with a tiny CSV still works (fflate path)', async () => {
     const bytes = Buffer.from(zipSync({ 'a.csv': strToU8('x,y\n1,2\n') }));
     const read = await new TabularReaderRegistry(DEFAULT_DATASET_LIMITS).read(bytes, 'a.zip');
-    expect(read.result.tables[0].rows).toEqual([['x', 'y'], ['1', '2']]);
+    const rows = [];
+    for await (const row of read.result.tables[0].rows()) rows.push(row);
+    expect(rows).toEqual([['x', 'y'], ['1', '2']]);
     expect(fixture('bundle.zip').length).toBeGreaterThan(0);
   });
 });

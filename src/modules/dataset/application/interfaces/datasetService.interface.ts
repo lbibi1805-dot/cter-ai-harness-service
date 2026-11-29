@@ -15,6 +15,8 @@ export interface DatasetSettings {
   maxConcurrentIngest: number;
   inspectCharts: number;
   agentMaxToolCalls: number;
+  /** Decoded IR chunks kept by the query service, MB (06 §2.3). */
+  cacheMb: number;
 }
 
 export interface IngestRequest {

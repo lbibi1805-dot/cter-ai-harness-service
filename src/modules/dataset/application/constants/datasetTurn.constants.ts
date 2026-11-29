@@ -13,4 +13,5 @@ export const DATASET_INSPECT_MODEL = 'dataset-inspect';
 export const DATASET_ANSWER = {
   noDataset: 'Chưa có file dữ liệu nào trong cuộc trò chuyện này. Đính kèm file CSV / Excel / JSON / Parquet… rồi gõ lại lệnh (ví dụ `/inspect`).',
   unavailable: (reason: string) => `Không đọc được dữ liệu đã đính kèm: ${reason}`,
+  switchedOff: 'Tính năng dữ liệu bảng đang tạm tắt trên monitoring (để tiết kiệm tài nguyên server). Bật lại ở Control Center → Dữ liệu bảng rồi gõ lại lệnh.',
 } as const;

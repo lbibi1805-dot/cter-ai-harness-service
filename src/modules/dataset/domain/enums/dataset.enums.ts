@@ -213,3 +213,10 @@ export enum NumberEvidence {
   COMMA = 'comma',
   AMBIGUOUS = 'ambiguous',
 }
+
+/** Storage of one IR chunk column (06 §2.1). */
+export enum VectorKind {
+  NUMBER = 'n',
+  TEXT = 't',
+  BOOL = 'b',
+}

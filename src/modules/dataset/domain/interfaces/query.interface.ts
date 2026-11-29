@@ -1,4 +1,4 @@
-import type { AggregateFn, ChartKind, DateBucket, FilterOp, SampleMode, SortDirection } from '../enums/dataset.enums';
+import type { AggregateFn, ChartKind, ColumnType, DateBucket, FilterOp, SampleMode, SortDirection } from '../enums/dataset.enums';
 import type { CellValue } from './dataset.interface';
 
 export interface FilterClause {
@@ -50,11 +50,24 @@ export interface AggregateResult {
   /** Rows that passed the filter. */
   matchedRows: number;
   truncated: boolean;
+  /** Metrics computed on a seeded sample of their group (median / p90 past QUANTILE_SAMPLE_VALUES values). */
+  approximate?: string[];
 }
 
 export interface QueryLimits {
   maxRows: number;
   maxGroups: number;
+}
+
+/** Called once per row; `false` stops the scan. The row array is reused: copy it to keep it. */
+export type RowVisitor = (row: CellValue[], text: (column: number) => string | null) => boolean | void;
+
+/** A table view the query runs on (06 §2.3): column names (joined ones are `<table>.<col>`) + a row scan over chunks. */
+export interface QueryFrame {
+  columns: string[];
+  types: ColumnType[];
+  rowCount: number;
+  scan(visit: RowVisitor): Promise<void>;
 }
 
 export interface SampleSpec {

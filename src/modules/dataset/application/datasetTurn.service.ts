@@ -6,6 +6,7 @@ import { SUMMARY_MAX_COLUMNS } from './constants/inspect.constants';
 import { summarize, type DatasetIngestService } from './datasetIngest.service';
 import type { DatasetQueryService } from './datasetQuery.service';
 import { formatProfileSummary } from './helpers/inspectFormatter.helper';
+import { DatasetSwitch } from './datasetSwitch.service';
 import { untracedNumbers } from './helpers/numberAudit.helper';
 import type { ChartRef, DatasetSettings, DatasetSummary, DatasetTurnInput, IngestRequest } from './interfaces/datasetService.interface';
 import type { DatasetSkillSource, DatasetToolFactory, DatasetTurns, PreparedDatasetTurn } from './interfaces/datasetTurn.interface';
@@ -24,6 +25,7 @@ export class DatasetTurnService implements DatasetTurns {
     private readonly createTools: DatasetToolFactory,
     private readonly skills: DatasetSkillSource,
     private readonly settings: DatasetSettings,
+    private readonly switcher: DatasetSwitch = new DatasetSwitch(true, null),
   ) {}
 
   get maxPerRequest(): number {
@@ -39,6 +41,8 @@ export class DatasetTurnService implements DatasetTurns {
   }
 
   async prepare(input: DatasetTurnInput): Promise<PreparedDatasetTurn | null> {
+    // Switched off on the monitoring: plain turns (like DATASET_ENABLED=false); commands get one line why.
+    if (!this.switcher.active) return input.task ? this.direct(input.task, [], DATASET_ANSWER.switchedOff, []) : null;
     const manifests = await this.datasetsOf(input);
     if (manifests.length === 0) {
       if (!input.task) return null;

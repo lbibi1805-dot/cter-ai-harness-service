@@ -4,7 +4,9 @@ import {
   EXAMPLE_VALUES,
   ID_NAME_PATTERN,
   IDENTIFIER_MIN_UNIQUE_RATIO,
+  TYPE_EXACT_DISTINCT,
 } from '../constants/dataset.constants';
+import { HyperLogLog } from '../stats/sketches';
 import { ColumnType, DateOrder, NumberEvidence, NumberStyle, WarningCode, WarningSeverity } from '../enums/dataset.enums';
 import type { CellValue, ColumnMeta, DatasetWarning, RawCell, TypeInference } from '../interfaces/dataset.interface';
 import {
@@ -40,88 +42,8 @@ export function isMissing(cell: RawCell): boolean {
   return isEmptyCell(cell) || (typeof cell === 'string' && isNullToken(cell));
 }
 
-interface Tally {
-  n: number;
-  bool: number;
-  numeric: number;
-  integral: number;
-  percent: number;
-  currency: number;
-  units: Map<string, number>;
-  leadingZero: number;
-  dot: number;
-  comma: number;
-  ambiguousNumber: number;
-  date: number;
-  dateTimeSeen: boolean;
-  dmy: number;
-  mdy: number;
-  ambiguousOrder: number;
-  time: number;
-}
-
-function tally(values: RawCell[]): Tally {
-  const t: Tally = {
-    n: values.length, bool: 0, numeric: 0, integral: 0, percent: 0, currency: 0, units: new Map(), leadingZero: 0,
-    dot: 0, comma: 0, ambiguousNumber: 0, date: 0, dateTimeSeen: false, dmy: 0, mdy: 0, ambiguousOrder: 0, time: 0,
-  };
-  for (const value of values) {
-    if (typeof value === 'number') {
-      t.numeric++;
-      if (Number.isInteger(value)) t.integral++;
-      continue;
-    }
-    if (typeof value === 'boolean') {
-      t.bool++;
-      continue;
-    }
-    if (value instanceof Date) {
-      const native = formatNativeDate(value);
-      if (native) {
-        t.date++;
-        if (native.hasTime) t.dateTimeSeen = true;
-      }
-      continue;
-    }
-    if (typeof value !== 'string') continue;
-    if (parseBooleanText(value) !== null && !/^\d+$/.test(value.trim())) t.bool++;
-    const shape = numberShape(value);
-    if (shape) {
-      t.numeric++;
-      if (shape.percent) t.percent++;
-      if (shape.unit) {
-        t.currency++;
-        t.units.set(shape.unit, (t.units.get(shape.unit) ?? 0) + 1);
-      }
-      if (hasLeadingZero(value)) t.leadingZero++;
-      if (shape.evidence === NumberEvidence.PLAIN) t.integral++;
-      else if (shape.evidence === NumberEvidence.DOT) t.dot++;
-      else if (shape.evidence === NumberEvidence.COMMA) t.comma++;
-      else t.ambiguousNumber++;
-    }
-    const parts = dateParts(value);
-    if (parts) {
-      t.date++;
-      if (parts.hasTime && (parts.hours || parts.minutes || parts.seconds)) t.dateTimeSeen = true;
-      if (parts.first !== null && parts.second !== null) {
-        if (parts.first > 12 && parts.second <= 12) t.dmy++;
-        else if (parts.second > 12 && parts.first <= 12) t.mdy++;
-        else if (parts.first <= 12 && parts.second <= 12) t.ambiguousOrder++;
-      }
-    } else if (timeParts(value)) t.time++;
-  }
-  return t;
-}
-
 function warning(code: WarningCode, severity: WarningSeverity, message: string, column: string, extra: Partial<DatasetWarning> = {}): DatasetWarning {
   return { code, severity, message, column, ...extra };
-}
-
-function numberStyleOf(t: Tally): NumberStyle | null {
-  if (t.comma > t.dot) return NumberStyle.COMMA_DECIMAL;
-  if (t.dot > 0) return NumberStyle.DOT_DECIMAL;
-  if (t.ambiguousNumber > 0) return null;
-  return NumberStyle.DOT_DECIMAL;
 }
 
 function topUnit(units: Map<string, number>): string | undefined {
@@ -129,77 +51,212 @@ function topUnit(units: Map<string, number>): string | undefined {
 }
 
 /**
- * Column type by majority (02 §2): a type wins when ≥ `confidence` of the non-null values match it. Number style
- * and date order are decided for the whole column, never per cell; ambiguous cases are kept as text / dd-mm (Q7)
- * with a warning. Text columns become identifier, categorical or text from their distinct values.
+ * Column type evidence gathered one cell at a time (06 §2.2 lượt B): counters, the first examples and the distinct
+ * texts (exact up to TYPE_EXACT_DISTINCT, then a HyperLogLog), so a 1M-row column never sits in memory.
+ * `result()` applies the 02 §2 majority rules exactly as the old whole-column inference did.
  */
-export function inferColumnType(name: string, cells: RawCell[], confidence: number): TypeInference {
-  const values = cells.filter((cell) => !isMissing(cell));
-  if (values.length === 0) return { type: ColumnType.EMPTY, confidence: 1, warnings: [] };
-  const t = tally(values);
-  const share = (count: number) => count / t.n;
-  const warnings: DatasetWarning[] = [];
+export class ColumnTypeTally {
+  private n = 0;
+  private missing = 0;
+  private bool = 0;
+  private numeric = 0;
+  private integral = 0;
+  private percent = 0;
+  private currency = 0;
+  private readonly units = new Map<string, number>();
+  private leadingZero = 0;
+  private dot = 0;
+  private comma = 0;
+  private ambiguousNumber = 0;
+  private date = 0;
+  private dateTimeSeen = false;
+  private dmy = 0;
+  private mdy = 0;
+  private ambiguousOrder = 0;
+  private time = 0;
+  private nonString = 0;
+  /** Every value parses as an integer with this number style (numbers: Number.isInteger). */
+  private integralDot = true;
+  private integralComma = true;
+  private readonly stringExamples: string[] = [];
+  private readonly oddExamples: string[] = [];
+  private exact: Set<string> | null = new Set();
+  private hll: HyperLogLog | null = null;
+  private idLike = 0;
 
-  if (share(t.bool) >= confidence) return { type: ColumnType.BOOLEAN, confidence: share(t.bool), warnings };
+  constructor(private readonly name: string) {}
 
-  if (share(t.numeric) >= confidence) {
-    const allPlainStrings = values.every((v) => typeof v === 'string');
-    if (t.leadingZero > 0 && allPlainStrings && t.integral === t.numeric) {
-      warnings.push(warning(WarningCode.LEADING_ZERO_IDS, WarningSeverity.INFO, `Cột "${name}" có ${t.leadingZero} mã bắt đầu bằng số 0 — giữ dạng mã (identifier), không chuyển thành số`, name, { count: t.leadingZero }));
-      return { type: ColumnType.IDENTIFIER, confidence: share(t.numeric), warnings };
-    }
-    const style = numberStyleOf(t);
-    if (style === null) {
-      const examples = values.filter((v): v is string => typeof v === 'string').slice(0, EXAMPLE_VALUES);
-      warnings.push(warning(WarningCode.AMBIGUOUS_NUMBER_FORMAT, WarningSeverity.WARNING,
-        `Cột "${name}": số như "${examples[0]}" có thể là nghìn hoặc thập phân — giữ chuỗi gốc; cho biết dấu thập phân để đọc lại`, name, { count: t.ambiguousNumber, examples }));
-      return { type: ColumnType.TEXT, confidence: share(t.numeric), warnings };
-    }
-    if (share(t.percent) >= confidence) return { type: ColumnType.PERCENT, confidence: share(t.percent), numberStyle: style, warnings };
-    if (share(t.currency) >= confidence) {
-      const unit = topUnit(t.units);
-      return { type: ColumnType.CURRENCY, confidence: share(t.currency), numberStyle: style, ...(unit ? { unit } : {}), warnings };
-    }
-    const parsed = values.map((v) => (typeof v === 'number' ? v : typeof v === 'string' ? parseNumberText(v, style) : null));
-    const integral = parsed.every((v) => v === null || Number.isInteger(v)) && t.percent === 0;
-    const unit = t.currency > 0 ? topUnit(t.units) : undefined;
-    return { type: integral ? ColumnType.INTEGER : ColumnType.DECIMAL, confidence: share(t.numeric), numberStyle: style, ...(unit ? { unit } : {}), warnings };
+  get hasMissing(): boolean {
+    return this.missing > 0;
   }
 
-  if (share(t.date) >= confidence) {
-    let dateOrder = DateOrder.DMY;
-    if (t.mdy > 0 && t.dmy === 0) dateOrder = DateOrder.MDY;
-    else if (t.dmy === 0 && t.mdy === 0 && t.ambiguousOrder > 0) {
-      warnings.push(warning(WarningCode.AMBIGUOUS_DATE_ORDER, WarningSeverity.WARNING,
-        `Cột "${name}": mọi ngày đều ≤ 12 nên không phân biệt được dd/mm và mm/dd — mặc định hiểu dd/mm/yyyy`, name, { count: t.ambiguousOrder }));
-    } else if (t.dmy > 0 && t.mdy > 0) {
+  push(cell: RawCell): void {
+    if (isMissing(cell)) {
+      this.missing++;
+      return;
+    }
+    this.n++;
+    this.countText(displayText(cell) ?? '');
+    if (typeof cell === 'number') {
+      this.nonString++;
+      this.numeric++;
+      if (Number.isInteger(cell)) this.integral++;
+      else this.integralDot = this.integralComma = false;
+      return;
+    }
+    if (typeof cell === 'boolean') {
+      this.nonString++;
+      this.bool++;
+      return;
+    }
+    if (cell instanceof Date) {
+      this.nonString++;
+      const native = formatNativeDate(cell);
+      if (native) {
+        this.date++;
+        if (native.hasTime) this.dateTimeSeen = true;
+      }
+      return;
+    }
+    if (typeof cell !== 'string') return;
+    if (this.stringExamples.length < EXAMPLE_VALUES) this.stringExamples.push(cell);
+    if (parseBooleanText(cell) !== null && !/^\d+$/.test(cell.trim())) this.bool++;
+    const shape = numberShape(cell);
+    if (shape) {
+      this.numeric++;
+      if (shape.percent) this.percent++;
+      if (shape.unit) {
+        this.currency++;
+        this.units.set(shape.unit, (this.units.get(shape.unit) ?? 0) + 1);
+      }
+      if (hasLeadingZero(cell)) this.leadingZero++;
+      if (shape.evidence === NumberEvidence.PLAIN) this.integral++;
+      else if (shape.evidence === NumberEvidence.DOT) this.dot++;
+      else if (shape.evidence === NumberEvidence.COMMA) this.comma++;
+      else this.ambiguousNumber++;
+      // Plain digits are integers in both styles: only separated numbers need the two trial parses.
+      if (shape.evidence !== NumberEvidence.PLAIN) {
+        if (this.integralDot) {
+          const v = parseNumberText(cell, NumberStyle.DOT_DECIMAL);
+          if (v !== null && !Number.isInteger(v)) this.integralDot = false;
+        }
+        if (this.integralComma) {
+          const v = parseNumberText(cell, NumberStyle.COMMA_DECIMAL);
+          if (v !== null && !Number.isInteger(v)) this.integralComma = false;
+        }
+      }
+    }
+    const parts = dateParts(cell);
+    if (parts) {
+      this.date++;
+      if (parts.hasTime && (parts.hours || parts.minutes || parts.seconds)) this.dateTimeSeen = true;
+      if (parts.first !== null && parts.second !== null) {
+        if (parts.first > 12 && parts.second <= 12) this.dmy++;
+        else if (parts.second > 12 && parts.first <= 12) this.mdy++;
+        else if (parts.first <= 12 && parts.second <= 12) this.ambiguousOrder++;
+      }
+    } else if (timeParts(cell)) this.time++;
+    if (!shape && !parts && this.oddExamples.length < EXAMPLE_VALUES) this.oddExamples.push(cell);
+  }
+
+  private countText(text: string): void {
+    if (IDENTIFIER_PATTERN.test(text) || (!/\s/.test(text) && text.length <= 20 && ID_NAME_PATTERN.test(this.name))) this.idLike++;
+    if (this.exact) {
+      this.exact.add(text);
+      if (this.exact.size <= TYPE_EXACT_DISTINCT) return;
+      this.hll = new HyperLogLog();
+      for (const value of this.exact) this.hll.add(value);
+      this.exact = null;
+      return;
+    }
+    this.hll!.add(text);
+  }
+
+  private get distinct(): number {
+    return this.exact ? this.exact.size : this.hll!.estimate();
+  }
+
+  private numberStyle(): NumberStyle | null {
+    if (this.comma > this.dot) return NumberStyle.COMMA_DECIMAL;
+    if (this.dot > 0) return NumberStyle.DOT_DECIMAL;
+    if (this.ambiguousNumber > 0) return null;
+    return NumberStyle.DOT_DECIMAL;
+  }
+
+  /**
+   * Column type by majority (02 §2): a type wins when ≥ `confidence` of the non-null values match it. Number style
+   * and date order are decided for the whole column, never per cell; ambiguous cases are kept as text / dd-mm (Q7)
+   * with a warning. Text columns become identifier, categorical or text from their distinct values.
+   */
+  result(confidence: number): TypeInference {
+    const name = this.name;
+    if (this.n === 0) return { type: ColumnType.EMPTY, confidence: 1, warnings: [] };
+    const share = (count: number) => count / this.n;
+    const warnings: DatasetWarning[] = [];
+
+    if (share(this.bool) >= confidence) return { type: ColumnType.BOOLEAN, confidence: share(this.bool), warnings };
+
+    if (share(this.numeric) >= confidence) {
+      if (this.leadingZero > 0 && this.nonString === 0 && this.integral === this.numeric) {
+        warnings.push(warning(WarningCode.LEADING_ZERO_IDS, WarningSeverity.INFO, `Cột "${name}" có ${this.leadingZero} mã bắt đầu bằng số 0 — giữ dạng mã (identifier), không chuyển thành số`, name, { count: this.leadingZero }));
+        return { type: ColumnType.IDENTIFIER, confidence: share(this.numeric), warnings };
+      }
+      const style = this.numberStyle();
+      if (style === null) {
+        const examples = this.stringExamples.slice(0, EXAMPLE_VALUES);
+        warnings.push(warning(WarningCode.AMBIGUOUS_NUMBER_FORMAT, WarningSeverity.WARNING,
+          `Cột "${name}": số như "${examples[0]}" có thể là nghìn hoặc thập phân — giữ chuỗi gốc; cho biết dấu thập phân để đọc lại`, name, { count: this.ambiguousNumber, examples }));
+        return { type: ColumnType.TEXT, confidence: share(this.numeric), warnings };
+      }
+      if (share(this.percent) >= confidence) return { type: ColumnType.PERCENT, confidence: share(this.percent), numberStyle: style, warnings };
+      if (share(this.currency) >= confidence) {
+        const unit = topUnit(this.units);
+        return { type: ColumnType.CURRENCY, confidence: share(this.currency), numberStyle: style, ...(unit ? { unit } : {}), warnings };
+      }
+      const integral = (style === NumberStyle.COMMA_DECIMAL ? this.integralComma : this.integralDot) && this.percent === 0;
+      const unit = this.currency > 0 ? topUnit(this.units) : undefined;
+      return { type: integral ? ColumnType.INTEGER : ColumnType.DECIMAL, confidence: share(this.numeric), numberStyle: style, ...(unit ? { unit } : {}), warnings };
+    }
+
+    if (share(this.date) >= confidence) {
+      let dateOrder = DateOrder.DMY;
+      if (this.mdy > 0 && this.dmy === 0) dateOrder = DateOrder.MDY;
+      else if (this.dmy === 0 && this.mdy === 0 && this.ambiguousOrder > 0) {
+        warnings.push(warning(WarningCode.AMBIGUOUS_DATE_ORDER, WarningSeverity.WARNING,
+          `Cột "${name}": mọi ngày đều ≤ 12 nên không phân biệt được dd/mm và mm/dd — mặc định hiểu dd/mm/yyyy`, name, { count: this.ambiguousOrder }));
+      } else if (this.dmy > 0 && this.mdy > 0) {
+        warnings.push(warning(WarningCode.MIXED_TYPES, WarningSeverity.WARNING,
+          `Cột "${name}" trộn ngày dd/mm (${this.dmy}) và mm/dd (${this.mdy}) — đọc theo dd/mm, giá trị sai thành null`, name, { count: Math.min(this.dmy, this.mdy) }));
+      }
+      return { type: this.dateTimeSeen ? ColumnType.DATETIME : ColumnType.DATE, confidence: share(this.date), dateOrder, warnings };
+    }
+
+    if (share(this.time) >= confidence) return { type: ColumnType.TIME, confidence: share(this.time), warnings };
+
+    const best = Math.max(share(this.bool), share(this.numeric), share(this.date), share(this.time));
+    if (best >= 0.5) {
+      const kind = best === share(this.numeric) ? 'số' : best === share(this.date) ? 'ngày' : best === share(this.bool) ? 'đúng/sai' : 'giờ';
       warnings.push(warning(WarningCode.MIXED_TYPES, WarningSeverity.WARNING,
-        `Cột "${name}" trộn ngày dd/mm (${t.dmy}) và mm/dd (${t.mdy}) — đọc theo dd/mm, giá trị sai thành null`, name, { count: Math.min(t.dmy, t.mdy) }));
+        `Cột "${name}": ${(best * 100).toFixed(1)}% giá trị là ${kind}, phần còn lại là chữ — giữ dạng chữ`, name, { count: Math.round((1 - best) * this.n), examples: [...this.oddExamples] }));
     }
-    return { type: t.dateTimeSeen ? ColumnType.DATETIME : ColumnType.DATE, confidence: share(t.date), dateOrder, warnings };
-  }
 
-  if (share(t.time) >= confidence) return { type: ColumnType.TIME, confidence: share(t.time), warnings };
+    const distinct = this.distinct;
+    const uniqueRatio = distinct / this.n;
+    if (this.n >= 5 && uniqueRatio >= IDENTIFIER_MIN_UNIQUE_RATIO && this.idLike / this.n >= confidence) {
+      return { type: ColumnType.IDENTIFIER, confidence: this.idLike / this.n, warnings };
+    }
+    if (this.n >= 2 && distinct <= CATEGORICAL_MAX_DISTINCT && distinct <= CATEGORICAL_MAX_DISTINCT_RATIO * this.n) {
+      return { type: ColumnType.CATEGORICAL, confidence: 1, warnings };
+    }
+    return { type: ColumnType.TEXT, confidence: 1, warnings };
+  }
+}
 
-  const best = Math.max(share(t.bool), share(t.numeric), share(t.date), share(t.time));
-  if (best >= 0.5) {
-    const kind = best === share(t.numeric) ? 'số' : best === share(t.date) ? 'ngày' : best === share(t.bool) ? 'đúng/sai' : 'giờ';
-    const odd = values.filter((v) => typeof v === 'string' && !numberShape(v) && !dateParts(v)).slice(0, EXAMPLE_VALUES).map(String);
-    warnings.push(warning(WarningCode.MIXED_TYPES, WarningSeverity.WARNING,
-      `Cột "${name}": ${(best * 100).toFixed(1)}% giá trị là ${kind}, phần còn lại là chữ — giữ dạng chữ`, name, { count: Math.round((1 - best) * t.n), examples: odd }));
-  }
-
-  const texts = values.map((v) => displayText(v) ?? '');
-  const distinct = new Set(texts).size;
-  const uniqueRatio = distinct / t.n;
-  const idLike = texts.filter((text) => IDENTIFIER_PATTERN.test(text) || (!/\s/.test(text) && text.length <= 20 && ID_NAME_PATTERN.test(name))).length;
-  if (t.n >= 5 && uniqueRatio >= IDENTIFIER_MIN_UNIQUE_RATIO && idLike / t.n >= confidence) {
-    return { type: ColumnType.IDENTIFIER, confidence: idLike / t.n, warnings };
-  }
-  if (t.n >= 2 && distinct <= CATEGORICAL_MAX_DISTINCT && distinct <= CATEGORICAL_MAX_DISTINCT_RATIO * t.n) {
-    return { type: ColumnType.CATEGORICAL, confidence: 1, warnings };
-  }
-  return { type: ColumnType.TEXT, confidence: 1, warnings };
+/** Whole-column inference (tests, small in-memory columns): the same rules as the streaming tally. */
+export function inferColumnType(name: string, cells: RawCell[], confidence: number): TypeInference {
+  const tally = new ColumnTypeTally(name);
+  for (const cell of cells) tally.push(cell);
+  return tally.result(confidence);
 }
 
 export interface NormalizedCell {

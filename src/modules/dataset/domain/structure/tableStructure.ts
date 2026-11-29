@@ -1,19 +1,23 @@
 import { EXAMPLE_VALUES, HEADER_SCAN_ROWS, SUMMARY_ROW_PATTERN } from '../constants/dataset.constants';
 import { WarningCode, WarningSeverity } from '../enums/dataset.enums';
-import type { DatasetWarning, RawCell, RawTable, StructuredTable } from '../interfaces/dataset.interface';
+import type { DatasetWarning, RawCell } from '../interfaces/dataset.interface';
+import type { StructurePlan, TablePlan } from '../interfaces/structure.interface';
 import { dateParts, isEmptyCell, numberShape } from '../values/valueParsing';
 import { displayText } from '../values/columnTyping';
 
 const EXTRA_COLUMN = '_extra';
 const MAX_TITLE_ROWS = 5;
+/** Rows kept (with content) at the start of every block: enough for titles + header scan + 2 look-ahead rows. */
+const HEAD_ROWS = MAX_TITLE_ROWS + HEADER_SCAN_ROWS + 2;
+/** Blank-row separated blocks remembered; later blocks are treated as gaps of the last one. */
+const MAX_BLOCKS = 200;
+const MAX_SUMMARY_TEXTS = 100;
 
-function isBlankRow(row: RawCell[]): boolean {
-  return row.every(isEmptyCell);
-}
-
-function filled(row: RawCell[]): RawCell[] {
-  return row.filter((cell) => !isEmptyCell(cell));
-}
+const BLANK = 1;
+const LABELS = 2;
+const UNIQUE = 4;
+const DATA = 8;
+const SUMMARY = 16;
 
 /** Non-empty text that is not a number or a date: what header cells look like. */
 function isLabel(cell: RawCell): boolean {
@@ -22,33 +26,28 @@ function isLabel(cell: RawCell): boolean {
   return text !== '' && !numberShape(text) && !dateParts(text);
 }
 
-/** Mostly filled with labels; `unique` also demands distinct labels (used to tell a new table from a gap). */
-function isHeaderLike(row: RawCell[], width: number, unique = false): boolean {
-  const cells = filled(row);
-  if (cells.length === 0 || cells.length < Math.ceil(width * 0.5)) return false;
-  if (!cells.every(isLabel)) return false;
-  return !unique || new Set(cells.map((cell) => String(cell).trim().toLowerCase())).size === cells.length;
+function filled(row: readonly RawCell[]): RawCell[] {
+  return row.filter((cell) => !isEmptyCell(cell));
 }
 
-function isTitleOnly(rows: RawCell[][], width: number): boolean {
-  return width > 1 && rows.length <= 5 && rows.every((row) => filled(row).length <= 1);
-}
-
-function labelsOf(row: RawCell[]): Set<string> {
+function labelsOf(row: readonly RawCell[]): Set<string> {
   return new Set(filled(row).map((cell) => String(displayText(cell)).toLowerCase()));
 }
 
-/** A row with at least one number / date / boolean, or a native typed cell: data, not a header. */
-function isDataLike(row: RawCell[]): boolean {
-  return filled(row).some((cell) => !isLabel(cell));
-}
-
 /** Header row of a merged group label filled across its range (`Doanh thu`, `Doanh thu`, …). */
-function hasRepeatedNeighbours(row: RawCell[]): boolean {
+function hasRepeatedNeighbours(row: readonly RawCell[]): boolean {
   for (let i = 1; i < row.length; i++) {
     if (!isEmptyCell(row[i]) && displayText(row[i]) === displayText(row[i - 1])) return true;
   }
   return false;
+}
+
+function isSummaryRow(row: readonly RawCell[]): boolean {
+  const cells = filled(row);
+  const first = cells[0];
+  if (typeof first !== 'string' || !SUMMARY_ROW_PATTERN.test(first.trim())) return false;
+  // A total row: the label, then only numbers.
+  return cells.slice(1).every((cell) => typeof cell === 'number' || (typeof cell === 'string' && numberShape(cell) !== null));
 }
 
 /** Unique, readable names: blanks → `unnamed_<i>`, duplicates → `<name>_2`. */
@@ -63,195 +62,336 @@ export function cleanHeaderNames(raw: string[]): string[] {
   });
 }
 
-interface Block {
-  rows: RawCell[][];
-}
-
-function splitBlocks(rows: RawCell[][]): { blocks: Block[]; emptyRows: number } {
-  const blocks: Block[] = [];
-  let current: RawCell[][] = [];
-  let emptyRows = 0;
-  for (const row of rows) {
-    if (!isBlankRow(row)) {
-      current.push(row);
-      continue;
-    }
-    emptyRows++;
-    if (current.length) blocks.push({ rows: current });
-    current = [];
-  }
-  if (current.length) blocks.push({ rows: current });
-  return { blocks, emptyRows };
-}
-
-/**
- * Blank-row separated blocks become separate tables only when the new block starts with its own header and both
- * have data under the header; otherwise the blank rows were just gaps in one table (02 §1.2).
- */
-function groupTables(blocks: Block[], width: number): RawCell[][][] {
-  const tables: RawCell[][][] = [];
-  for (const block of blocks) {
-    const previous = tables[tables.length - 1];
-    if (!previous) {
-      tables.push([...block.rows]);
-      continue;
-    }
-    // Title / note lines above the table, separated by a blank row: they belong to the table below.
-    if (isTitleOnly(previous, width)) {
-      for (const row of block.rows) previous.push(row);
-      continue;
-    }
-    const header = block.rows[0];
-    const previousHeader = labelsOf(previous[0]);
-    const freshLabels = [...labelsOf(header)].every((label) => !previousHeader.has(label));
-    const startsTable = block.rows.length >= 2 && isHeaderLike(header, width, true)
-      && (isDataLike(block.rows[1]) || (freshLabels && isHeaderLike(previous[0], width, true)));
-    if (startsTable && previous.length >= 2) tables.push([...block.rows]);
-    else for (const row of block.rows) previous.push(row);
-  }
-  return tables;
-}
-
 function warn(code: WarningCode, severity: WarningSeverity, message: string, table: string, extra: Partial<DatasetWarning> = {}): DatasetWarning {
   return { code, severity, message, table, ...extra };
 }
 
-interface HeaderChoice {
-  header: string[];
-  hasHeader: boolean;
-  dataStart: number;
-  titleRows: string[];
+interface HeadRow {
+  abs: number;
+  row: RawCell[];
 }
 
-function chooseHeader(rows: RawCell[][], width: number): HeaderChoice {
-  let start = 0;
-  const titleRows: string[] = [];
-  // Title / note rows above the table: one filled cell in a wider table.
-  while (start < Math.min(rows.length - 1, MAX_TITLE_ROWS) && width > 1 && filled(rows[start]).length <= 1) {
-    titleRows.push(filled(rows[start]).map((cell) => displayText(cell)).join(''));
-    start++;
-  }
-  const scanEnd = Math.min(rows.length, start + HEADER_SCAN_ROWS);
-  for (let r = start; r < scanEnd; r++) {
-    if (!isHeaderLike(rows[r], width)) {
-      if (isDataLike(rows[r])) break;
-      continue;
-    }
-    const next = rows[r + 1];
-    const afterNext = rows[r + 2];
-    const allText = rows.slice(r + 1).every((row) => !isDataLike(row));
-    if (!next) {
-      // A header with no data under it (header-only file): still a table, with 0 rows.
-      if (r === start) return { header: Array.from({ length: width }, (_, i) => displayText(rows[r][i] ?? null) ?? ''), hasHeader: true, dataStart: r + 1, titleRows };
-      break;
-    }
-    // Two-row header: a merged group row filled across its range, then sub-labels, then data.
-    if (hasRepeatedNeighbours(rows[r]) && isHeaderLike(next, width) && afterNext && isDataLike(afterNext)) {
-      const top = rows[r];
-      const bottom = next;
-      const header = Array.from({ length: width }, (_, i) => {
-        const a = displayText(top[i] ?? null) ?? '';
-        const b = displayText(bottom[i] ?? null) ?? '';
-        if (!a) return b;
-        if (!b || a === b) return a;
-        return `${a} / ${b}`;
-      });
-      return { header, hasHeader: true, dataStart: r + 2, titleRows };
-    }
-    if (isDataLike(next) || allText) {
-      const header = Array.from({ length: width }, (_, i) => displayText(rows[r][i] ?? null) ?? '');
-      return { header, hasHeader: true, dataStart: r + 1, titleRows };
-    }
-  }
-  return { header: Array.from({ length: width }, (_, i) => `col_${i + 1}`), hasHeader: false, dataStart: start, titleRows };
+interface Block {
+  start: number;
+  end: number;
+  /** Non-blank rows in [start, end). */
+  count: number;
+  heads: HeadRow[];
 }
 
-function isSummaryRow(row: RawCell[]): boolean {
-  const first = filled(row)[0];
-  if (typeof first !== 'string' || !SUMMARY_ROW_PATTERN.test(first.trim())) return false;
-  // A total row: the label, then only numbers.
-  return filled(row).slice(1).every((cell) => typeof cell === 'number' || (typeof cell === 'string' && numberShape(cell) !== null));
+/** Growable typed array (row features of 1M rows cost a few MB). */
+class Grow<T extends Uint8Array | Uint16Array> {
+  data: T;
+  constructor(private readonly make: (n: number) => T) {
+    this.data = make(1024);
+  }
+  set(i: number, v: number): void {
+    if (i >= this.data.length) {
+      const next = this.make(Math.max(this.data.length * 2, i + 1));
+      next.set(this.data);
+      this.data = next;
+    }
+    this.data[i] = v;
+  }
 }
 
 /**
- * Raw reader output → one or more tables with a header (02 §1.2): title rows skipped, header detected (or
- * `col_1…`), blank-row separated tables split (`<sheet>#2`), trailing total rows set aside, ragged rows kept.
+ * Streaming structure detection (02 §1.2, 06 §2.2 lượt A). Each row becomes a few bytes of features (blank, filled
+ * cells, last filled column, all-labels, unique labels, data, total row); only the first rows of every blank-row
+ * separated block are kept with their content. `plan()` then runs the same rules as the in-memory version: title
+ * rows, header (1 or 2 rows), several tables per sheet, trailing total rows, ragged rows → `_extra`.
  */
-export function structureTable(raw: RawTable, maxColumns: number): StructuredTable[] {
-  const warnings: DatasetWarning[] = [...(raw.warnings ?? [])];
-  let width = raw.header?.length ?? 0;
-  for (const row of raw.rows) {
-    for (let i = row.length - 1; i >= width; i--) {
-      if (!isEmptyCell(row[i])) {
-        width = i + 1;
+export class StructureScanner {
+  private readonly flags = new Grow((n) => new Uint8Array(n));
+  private readonly filledCount = new Grow((n) => new Uint16Array(n));
+  private readonly lastFilled = new Grow((n) => new Uint16Array(n));
+  private readonly blocks: Block[] = [];
+  private readonly summaryTexts = new Map<number, string>();
+  private current: Block | null = null;
+  private rows = 0;
+  private blankRows = 0;
+  private width = 0;
+
+  push(row: readonly RawCell[]): void {
+    const index = this.rows++;
+    let count = 0;
+    let last = 0;
+    let labels = true;
+    let data = false;
+    let first: RawCell = null;
+    for (let i = 0; i < row.length; i++) {
+      const cell = row[i];
+      if (isEmptyCell(cell)) continue;
+      if (count++ === 0) first = cell;
+      last = i + 1;
+      // Once a non-label cell is seen the row is data: the other cells only need the emptiness test.
+      if (data || isLabel(cell)) continue;
+      labels = false;
+      data = true;
+    }
+    if (count === 0) {
+      this.flags.set(index, BLANK);
+      this.filledCount.set(index, 0);
+      this.lastFilled.set(index, 0);
+      this.blankRows++;
+      this.current = null;
+      return;
+    }
+    let flag = 0;
+    if (labels) {
+      flag |= LABELS;
+      const texts = filled(row).map((cell) => String(cell).trim().toLowerCase());
+      if (new Set(texts).size === texts.length) flag |= UNIQUE;
+    }
+    if (data) flag |= DATA;
+    if (typeof first === 'string' && SUMMARY_ROW_PATTERN.test(first.trim()) && isSummaryRow(row)) {
+      flag |= SUMMARY;
+      if (this.summaryTexts.size < MAX_SUMMARY_TEXTS) this.summaryTexts.set(index, filled(row).map((cell) => displayText(cell)).join(' · '));
+    }
+    this.flags.set(index, flag);
+    this.filledCount.set(index, Math.min(count, 65_535));
+    this.lastFilled.set(index, Math.min(last, 65_535));
+    if (last > this.width) this.width = last;
+
+    if (!this.current) {
+      if (this.blocks.length < MAX_BLOCKS) {
+        this.current = { start: index, end: index, count: 0, heads: [] };
+        this.blocks.push(this.current);
+      } else this.current = this.blocks[this.blocks.length - 1];
+    }
+    const block = this.current;
+    if (block.heads.length < HEAD_ROWS && block === this.blocks[this.blocks.length - 1] && block.end === index) block.heads.push({ abs: index, row: [...row] });
+    block.end = index + 1;
+    block.count++;
+  }
+
+  get rowCount(): number {
+    return this.rows;
+  }
+
+  private flag(i: number): number {
+    return this.flags.data[i];
+  }
+
+  private headerLike(i: number, width: number, unique = false): boolean {
+    const f = this.flag(i);
+    const count = this.filledCount.data[i];
+    if (f & BLANK || count === 0 || count < Math.ceil(width * 0.5) || !(f & LABELS)) return false;
+    return !unique || (f & UNIQUE) !== 0;
+  }
+
+  private dataLike(i: number): boolean {
+    return (this.flag(i) & DATA) !== 0;
+  }
+
+  /** Nth non-blank row of a block, or -1. */
+  private nonBlankAt(block: Block, n: number): number {
+    if (n < block.heads.length) return block.heads[n].abs;
+    let seen = 0;
+    for (let i = block.start; i < block.end; i++) {
+      if (this.flag(i) & BLANK) continue;
+      if (seen++ === n) return i;
+    }
+    return -1;
+  }
+
+  /** Tables as lists of blocks (groupTables of the in-memory version). */
+  private groupBlocks(width: number): Block[][] {
+    const tables: Block[][] = [];
+    for (const block of this.blocks) {
+      const previous = tables[tables.length - 1];
+      if (!previous) {
+        tables.push([block]);
+        continue;
+      }
+      const previousRows = previous.reduce((s, b) => s + b.count, 0);
+      const titleOnly = width > 1 && previousRows <= 5 && previous.every((b) => b.heads.every((h) => this.filledCount.data[h.abs] <= 1));
+      // Title / note lines above the table, separated by a blank row: they belong to the table below.
+      if (titleOnly) {
+        previous.push(block);
+        continue;
+      }
+      const first = block.heads[0].abs;
+      const second = this.nonBlankAt(block, 1);
+      const previousFirst = previous[0].heads[0];
+      const previousLabels = labelsOf(previousFirst.row);
+      const freshLabels = [...labelsOf(block.heads[0].row)].every((label) => !previousLabels.has(label));
+      const startsTable = block.count >= 2 && this.headerLike(first, width, true)
+        && (this.dataLike(second) || (freshLabels && this.headerLike(previousFirst.abs, width, true)));
+      if (startsTable && previousRows >= 2) tables.push([block]);
+      else previous.push(block);
+    }
+    return tables;
+  }
+
+  /** The plan of every table; `name` = sheet / file name; `header` = given by the format (JSON, Parquet…). */
+  plan(name: string, maxColumns: number, header?: string[], baseWarnings: DatasetWarning[] = []): StructurePlan {
+    const warnings: DatasetWarning[] = [...baseWarnings];
+    let width = Math.max(this.width, header?.length ?? 0);
+    if (width > maxColumns) {
+      warnings.push(warn(WarningCode.TRUNCATED, WarningSeverity.WARNING, `Bảng "${name}" có ${width} cột — chỉ đọc ${maxColumns} cột đầu (DATASET_MAX_COLUMNS)`, name, { count: width - maxColumns }));
+      width = maxColumns;
+    }
+    if (header) {
+      const tableWidth = Math.min(header.length, width || header.length);
+      return {
+        rows: this.rows,
+        tables: [{
+          name, start: 0, end: this.rows, dataStart: 0, dataEnd: this.rows, header: cleanHeaderNames(header.slice(0, tableWidth)),
+          hasHeader: true, tableWidth, extra: false, emptyRows: this.blankRows, warnings,
+        }],
+      };
+    }
+    const groups = this.groupBlocks(Math.max(width, 1));
+    const tables: TablePlan[] = groups.map((blocks, index) => this.planTable(blocks, groups.length > 1 ? `${name}#${index + 1}` : name, width, maxColumns, index === 0 ? warnings : [], index === 0 ? this.blankRows : 0));
+    if (tables.length === 0) {
+      tables.push({ name, start: 0, end: 0, dataStart: 0, dataEnd: 0, header: [], hasHeader: false, tableWidth: 0, extra: false, emptyRows: this.blankRows, warnings });
+    }
+    return { rows: this.rows, tables };
+  }
+
+  private planTable(blocks: Block[], name: string, width: number, maxColumns: number, inherited: DatasetWarning[], emptyRows: number): TablePlan {
+    const warnings: DatasetWarning[] = [...inherited];
+    const start = blocks[0].start;
+    const end = blocks[blocks.length - 1].end;
+    const total = blocks.reduce((s, b) => s + b.count, 0);
+    // Leading non-blank rows (with content) across the table's blocks.
+    const leading: HeadRow[] = [];
+    for (const block of blocks) {
+      for (const head of block.heads) if (leading.length < HEAD_ROWS) leading.push(head);
+      if (leading.length >= HEAD_ROWS || block.heads.length < block.count) break;
+    }
+    let lastData = -1;
+    for (let i = end - 1; i >= start; i--) {
+      const f = this.flag(i);
+      if (!(f & BLANK) && f & DATA) {
+        lastData = i;
         break;
       }
     }
-  }
-  if (width > maxColumns) {
-    warnings.push(warn(WarningCode.TRUNCATED, WarningSeverity.WARNING, `Bảng "${raw.name}" có ${width} cột — chỉ đọc ${maxColumns} cột đầu (DATASET_MAX_COLUMNS)`, raw.name, { count: width - maxColumns }));
-    width = maxColumns;
-  }
-  if (raw.header) {
-    const rows = raw.rows.filter((row) => !isBlankRow(row));
-    return [{
-      name: raw.name, header: cleanHeaderNames(raw.header.slice(0, width)), hasHeader: true,
-      rows: rows.map((row) => row.slice(0, width)), emptyRows: raw.rows.length - rows.length, warnings,
-    }];
-  }
+    const absAt = (k: number) => (k < leading.length ? leading[k].abs : end);
 
-  const { blocks, emptyRows } = splitBlocks(raw.rows);
-  const groups = groupTables(blocks, Math.max(width, 1));
-  const tables: StructuredTable[] = [];
-  groups.forEach((rows, index) => {
-    const name = groups.length > 1 ? `${raw.name}#${index + 1}` : raw.name;
-    const tableWarnings: DatasetWarning[] = index === 0 ? [...warnings] : [];
-    const choice = chooseHeader(rows, width);
-    if (choice.titleRows.length) {
-      tableWarnings.push(warn(WarningCode.TITLE_ROWS_SKIPPED, WarningSeverity.INFO, `Bỏ ${choice.titleRows.length} dòng tiêu đề/ghi chú phía trên bảng`, name, { count: choice.titleRows.length, examples: choice.titleRows.slice(0, EXAMPLE_VALUES) }));
+    // Title rows, then the header (1 or 2 rows) — same rules as before, on features + leading rows.
+    let s = 0;
+    const titleRows: string[] = [];
+    while (s < Math.min(total - 1, MAX_TITLE_ROWS) && width > 1 && this.filledCount.data[leading[s].abs] <= 1) {
+      titleRows.push(filled(leading[s].row).map((cell) => displayText(cell)).join(''));
+      s++;
     }
-    if (!choice.hasHeader) tableWarnings.push(warn(WarningCode.NO_HEADER, WarningSeverity.INFO, 'Không tìm thấy dòng tiêu đề — đặt tên cột col_1, col_2…', name));
-    let data = rows.slice(choice.dataStart);
+    let header: string[] = Array.from({ length: width }, (_, i) => `col_${i + 1}`);
+    let hasHeader = false;
+    let dataStartK = s;
+    const scanEnd = Math.min(total, s + HEADER_SCAN_ROWS);
+    for (let r = s; r < scanEnd; r++) {
+      const abs = leading[r].abs;
+      if (!this.headerLike(abs, width)) {
+        if (this.dataLike(abs)) break;
+        continue;
+      }
+      const hasNext = r + 1 < total;
+      if (!hasNext) {
+        // A header with no data under it (header-only file): still a table, with 0 rows.
+        if (r === s) {
+          header = Array.from({ length: width }, (_, i) => displayText(leading[r].row[i] ?? null) ?? '');
+          hasHeader = true;
+          dataStartK = r + 1;
+        }
+        break;
+      }
+      const next = leading[r + 1];
+      const afterNext = r + 2 < total ? leading[r + 2] : undefined;
+      const allText = lastData <= abs;
+      // Two-row header: a merged group row filled across its range, then sub-labels, then data.
+      if (hasRepeatedNeighbours(leading[r].row) && this.headerLike(next.abs, width) && afterNext && this.dataLike(afterNext.abs)) {
+        const top = leading[r].row;
+        const bottom = next.row;
+        header = Array.from({ length: width }, (_, i) => {
+          const a = displayText(top[i] ?? null) ?? '';
+          const b = displayText(bottom[i] ?? null) ?? '';
+          if (!a) return b;
+          if (!b || a === b) return a;
+          return `${a} / ${b}`;
+        });
+        hasHeader = true;
+        dataStartK = r + 2;
+        break;
+      }
+      if (this.dataLike(next.abs) || allText) {
+        header = Array.from({ length: width }, (_, i) => displayText(leading[r].row[i] ?? null) ?? '');
+        hasHeader = true;
+        dataStartK = r + 1;
+        break;
+      }
+    }
+    if (titleRows.length) {
+      warnings.push(warn(WarningCode.TITLE_ROWS_SKIPPED, WarningSeverity.INFO, `Bỏ ${titleRows.length} dòng tiêu đề/ghi chú phía trên bảng`, name, { count: titleRows.length, examples: titleRows.slice(0, EXAMPLE_VALUES) }));
+    }
+    if (!hasHeader) warnings.push(warn(WarningCode.NO_HEADER, WarningSeverity.INFO, 'Không tìm thấy dòng tiêu đề — đặt tên cột col_1, col_2…', name));
+    const dataStart = absAt(dataStartK);
+
+    // Trailing total rows (only while more than one data row is left).
+    let dataRows = 0;
+    for (let i = dataStart; i < end; i++) if (!(this.flag(i) & BLANK)) dataRows++;
+    let dataEnd = end;
     const summaries: string[] = [];
-    while (data.length > 1 && isSummaryRow(data[data.length - 1])) {
-      summaries.push(filled(data[data.length - 1]).map((cell) => displayText(cell)).join(' · '));
-      data = data.slice(0, -1);
+    for (let i = end - 1; i >= dataStart && dataRows > 1; i--) {
+      const f = this.flag(i);
+      if (f & BLANK) continue;
+      if (!(f & SUMMARY)) break;
+      summaries.push(this.summaryTexts.get(i) ?? '');
+      dataEnd = i;
+      dataRows--;
     }
     if (summaries.length) {
-      tableWarnings.push(warn(WarningCode.SUMMARY_ROW, WarningSeverity.INFO, `Tách ${summaries.length} dòng tổng cộng ở cuối bảng (không tính vào thống kê)`, name, { count: summaries.length, examples: summaries }));
+      warnings.push(warn(WarningCode.SUMMARY_ROW, WarningSeverity.INFO, `Tách ${summaries.length} dòng tổng cộng ở cuối bảng (không tính vào thống kê)`, name, { count: summaries.length, examples: summaries }));
     }
+
     // Cells past the last header name are overflow of ragged rows, not columns of their own.
     let tableWidth = width;
-    if (choice.hasHeader) {
-      let last = choice.header.length - 1;
-      while (last > 0 && !choice.header[last]) last--;
+    if (hasHeader) {
+      let last = header.length - 1;
+      while (last > 0 && !header[last]) last--;
       tableWidth = last + 1;
     }
-    let header = choice.header.slice(0, tableWidth);
-    let ragged = 0;
-    // A loop, not Math.max(...rows): spreading 500k rows overflows the call stack.
+    let names = header.slice(0, tableWidth);
     let longest = tableWidth;
-    for (const row of data) {
-      let last = row.length - 1;
-      while (last >= tableWidth && isEmptyCell(row[last])) last--;
-      if (last + 1 > longest) longest = last + 1;
+    let ragged = 0;
+    for (let i = dataStart; i < dataEnd; i++) {
+      if (this.flag(i) & BLANK) continue;
+      const last = this.lastFilled.data[i];
+      if (last > longest) longest = last;
+      if (last > tableWidth) ragged++;
     }
-    if (longest > tableWidth && tableWidth < maxColumns) {
-      ragged = data.filter((row) => row.slice(tableWidth).some((cell) => !isEmptyCell(cell))).length;
-      header = [...header, EXTRA_COLUMN];
-      data = data.map((row) => {
-        const extra = row.slice(tableWidth).filter((cell) => !isEmptyCell(cell)).map((cell) => displayText(cell)).join(' | ');
-        return [...row.slice(0, tableWidth), extra || null];
-      });
-      tableWarnings.push(warn(WarningCode.RAGGED_ROWS, WarningSeverity.WARNING, `${ragged} dòng có nhiều ô hơn tiêu đề — phần thừa gom vào cột ${EXTRA_COLUMN}`, name, { count: ragged }));
-    } else {
-      // Copy only rows that are wider than the table (most are not): no second copy of a 500k-row sheet.
-      data = data.map((row) => (row.length > tableWidth ? row.slice(0, tableWidth) : row));
+    const extra = longest > tableWidth && tableWidth < maxColumns;
+    if (extra) {
+      names = [...names, EXTRA_COLUMN];
+      warnings.push(warn(WarningCode.RAGGED_ROWS, WarningSeverity.WARNING, `${ragged} dòng có nhiều ô hơn tiêu đề — phần thừa gom vào cột ${EXTRA_COLUMN}`, name, { count: ragged }));
     }
-    tables.push({ name, header: cleanHeaderNames(header), hasHeader: choice.hasHeader, rows: data, emptyRows: index === 0 ? emptyRows : 0, warnings: tableWarnings });
-  });
-  if (tables.length === 0) {
-    tables.push({ name: raw.name, header: [], hasHeader: false, rows: [], emptyRows, warnings });
+    return { name, start, end, dataStart, dataEnd, header: cleanHeaderNames(names), hasHeader, tableWidth, extra, emptyRows, warnings };
   }
-  return tables;
+}
+
+/**
+ * Routes source rows (by index) to their table during the later passes: null for blank / title / header / total
+ * rows; data rows are cut to the table width, overflow joined into `_extra`.
+ */
+export class RowRouter {
+  private cursor = 0;
+
+  constructor(private readonly plan: StructurePlan) {}
+
+  route(index: number, row: readonly RawCell[]): { table: number; cells: RawCell[] } | null {
+    const tables = this.plan.tables;
+    while (this.cursor < tables.length && index >= tables[this.cursor].end) this.cursor++;
+    const t = tables[this.cursor];
+    if (!t || index < t.dataStart || index >= t.dataEnd) return null;
+    if (row.every(isEmptyCell)) return null;
+    const cells = row.length > t.tableWidth ? row.slice(0, t.tableWidth) : [...row];
+    if (t.extra) {
+      while (cells.length < t.tableWidth) cells.push(null);
+      const overflow = row.slice(t.tableWidth).filter((cell) => !isEmptyCell(cell)).map((cell) => displayText(cell)).join(' | ');
+      cells.push(overflow || null);
+    }
+    return { table: this.cursor, cells };
+  }
 }

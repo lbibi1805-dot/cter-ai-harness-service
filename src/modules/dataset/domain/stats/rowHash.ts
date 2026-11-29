@@ -13,23 +13,25 @@ export class Fnv64 {
   private lo = FNV_OFFSET_LO;
 
   private byte(b: number): void {
-    this.lo ^= b;
+    this.lo = (this.lo ^ b) >>> 0;
     // × FNV prime 0x100000001b3 = (hi, lo) × (0x100, 0x1b3), keeping 64 bits.
     const lo = Math.imul(this.lo, 0x1b3) >>> 0;
-    const carry = Math.floor((this.lo >>> 0) * 0x1b3 / 0x100000000);
+    const carry = Math.floor((this.lo * 0x1b3) / 0x100000000);
     this.hi = (Math.imul(this.hi, 0x1b3) + Math.imul(this.lo, 0x100) + carry) >>> 0;
     this.lo = lo;
   }
 
+  /** One FNV round per UTF-16 code unit (a 16-bit "byte"): half the multiplications of a byte-wise pass. */
   add(value: string | null): this {
     if (value === null) this.byte(NULL_MARK);
-    else for (let i = 0; i < value.length; i++) {
-      const code = value.charCodeAt(i);
-      this.byte(code & 0xff);
-      this.byte(code >>> 8);
-    }
+    else for (let i = 0; i < value.length; i++) this.byte(value.charCodeAt(i));
     this.byte(SEPARATOR);
     return this;
+  }
+
+  /** The two 32-bit halves (for HashSet64 / HyperLogLog). */
+  parts(): [number, number] {
+    return [this.hi >>> 0, this.lo >>> 0];
   }
 
   digest(): string {

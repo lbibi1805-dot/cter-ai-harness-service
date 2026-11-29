@@ -71,11 +71,11 @@ describe('statistics (U4, property-based)', () => {
 
   it('a profile does not change when the rows are shuffled (except examples / order-based fields)', async () => {
     const { table } = await profileOf('orders.csv');
-    const base = profileTable(table, profileOptions());
-    fc.assert(fc.property(fc.integer({ min: 1, max: 1_000_000 }), (seed) => {
+    const base = await profileTable(table, profileOptions());
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
       let state = seed;
       const rows = [...table.rows].sort(() => ((state = (state * 48271) % 2147483647) / 2147483647) - 0.5);
-      const shuffled = profileTable({ ...table, rows } as DatasetTable, profileOptions());
+      const shuffled = await profileTable({ ...table, rows } as DatasetTable, profileOptions());
       expect(shuffled.duplicateRows).toBe(base.duplicateRows);
       for (let i = 0; i < base.columns.length; i++) {
         const a = base.columns[i];
@@ -138,7 +138,7 @@ describe('profile of orders.csv (AC3)', () => {
     const { profile } = await profileOf('customers.csv');
     expect(profile.keyCandidates).toEqual([['ma_kh']]);
     const { tables } = await readTables('orders.csv');
-    const sampled = profileTable(tables[0], profileOptions(20));
+    const sampled = await profileTable(tables[0], profileOptions(20));
     expect(sampled.sampleSize).toBe(20);
     expect(sampled.columns[0].estimated).toBe(true);
     expect(sampled.rowCount).toBe(61);

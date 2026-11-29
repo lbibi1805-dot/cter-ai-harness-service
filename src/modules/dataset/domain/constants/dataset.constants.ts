@@ -8,14 +8,25 @@ export const DEFAULT_DATASET_LIMITS: IngestLimits = {
   maxBytes: 25 * 1024 * 1024,
   maxUnzippedBytes: 200 * 1024 * 1024,
   maxSheets: 20,
-  maxRows: 200_000,
+  maxRows: 1_000_000,
   maxColumns: 500,
   maxCellChars: 2_000,
   maxCompressionRatio: 100,
   maxArchiveDepth: 2,
+  maxRowsInMemory: 200_000,
 };
 
-export const DEFAULT_DATASET_CHUNK_ROWS = 5_000;
+export const DEFAULT_DATASET_CHUNK_ROWS = 50_000;
+/** Decoded IR chunks kept by the query service (06 §2.3), in MB. */
+export const DEFAULT_DATASET_CACHE_MB = 64;
+/** Exact distinct values tracked per column while inferring types; past it a HyperLogLog estimates (06 §2.2). */
+export const TYPE_EXACT_DISTINCT = 2_048;
+/** Distinct values counted per column in the profile sample; past it new values only feed the HyperLogLog. */
+export const PROFILE_MAX_COUNTED_VALUES = 50_000;
+/** Values kept per group for median / p90 / box plots; past it a seeded reservoir (result marked approximate). */
+export const QUANTILE_SAMPLE_VALUES = 100_000;
+/** Columns checked for exact uniqueness in one pass over the chunks. */
+export const UNIQUE_CHECK_COLUMNS_PER_PASS = 2;
 export const DEFAULT_DATASET_PROFILE_SAMPLE_ROWS = 100_000;
 export const DEFAULT_DATASET_TYPE_CONFIDENCE = 0.95;
 export const DEFAULT_DATASET_QUERY_MAX_ROWS = 200;

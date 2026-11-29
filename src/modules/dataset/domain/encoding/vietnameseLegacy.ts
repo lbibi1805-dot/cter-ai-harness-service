@@ -106,10 +106,13 @@ const VNI_SINGLE_MAP = new Map(VNI_SINGLES);
  */
 const VNI_PATTERN = new RegExp(`${VNI_PAIR_PATTERN.source}|[${VNI_SINGLES.map(([from]) => from).join('')}]`, 'gu');
 
+/** VNI letters (pairs + singles) in text already read as Windows-1252, in one pass. */
+export function vniPairs(cp1252Text: string): string {
+  return cp1252Text.replace(VNI_PATTERN, (match) => VNI_PAIRS.get(match) ?? VNI_SINGLE_MAP.get(match) ?? match);
+}
+
 export function decodeVni(bytes: Uint8Array): string {
-  return decodeCp1252(bytes)
-    .replace(VNI_PATTERN, (match) => VNI_PAIRS.get(match) ?? VNI_SINGLE_MAP.get(match) ?? match)
-    .normalize('NFC');
+  return vniPairs(decodeCp1252(bytes)).normalize('NFC');
 }
 
 /** Vietnamese letters outside Latin-1 (ă â ê ô ơ ư đ + every toned vowel): proof that a decoding produced Vietnamese. */

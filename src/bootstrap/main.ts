@@ -111,7 +111,7 @@ export async function main(): Promise<void> {
 
   // 4b. Tabular datasets (planning-29112026-tabular-ingest-eda): R2 `datasets/`, never Neon / Pinecone. Off by default.
   const datasets = createDatasetModule(
-    { settings: config.dataset ?? readDatasetConfig(), chatApiToken: config.http.chatApiToken },
+    { settings: config.dataset ?? readDatasetConfig(), chatApiToken: config.http.chatApiToken, adminToken: config.http.adminToken },
     { storage, skills: config.prompts.registry ? (id) => config.prompts.registry!.skill(id)?.body ?? null : null },
   );
 
@@ -219,7 +219,7 @@ export async function main(): Promise<void> {
     : null;
 
   // 7. Start: the API first so the host (Render) detects the open port right away
-  const server = new HttpServer(config.http.port, [vault.router, polling.router, chat.router, datasets.router, conversations.router, retrieveRouter, c4.router, ops.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])], config.http.corsOrigins);
+  const server = new HttpServer(config.http.port, [vault.router, polling.router, chat.router, datasets.router, datasets.adminRouter, conversations.router, retrieveRouter, c4.router, ops.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])], config.http.corsOrigins);
   logger.startup(config.accounts.length, config.polling.intervalMs);
   await server.start();
   // Polling starts on boot so a redeploy never leaves it silently stopped; POLL_AUTOSTART=false waits for GET /start.
@@ -228,6 +228,8 @@ export async function main(): Promise<void> {
   ops.heartbeat.start();
   // DATASET_TTL_DAYS sweep of R2 `datasets/` (object storage only; the heartbeat never touches it).
   datasets.startRetention();
+  // Monitoring switch state (R2 `datasets/_settings.json`; object storage only, never Neon).
+  void datasets.loadSwitch();
   // Poll cursors live in RAM (Neon must sleep): persist them before the host stops the process.
   for (const signal of SHUTDOWN_SIGNALS) {
     process.once(signal, () => void Promise.allSettled([

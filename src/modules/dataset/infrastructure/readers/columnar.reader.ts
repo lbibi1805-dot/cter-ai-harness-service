@@ -1,6 +1,9 @@
 import * as path from 'path';
 import * as arrow from 'apache-arrow';
-import { DatasetRejectedError, SourceFormat, type RawCell, type ReadOptions, type ReadResult, type TabularReader } from '../../domain';
+import { DatasetRejectedError, SourceFormat, type ByteSource, type RawCell, type ReadOptions, type ReadResult, type TabularReader } from '../../domain';
+
+/** Rows decoded per Parquet read (one batch in memory at a time). */
+const PARQUET_BATCH_ROWS = 10_000;
 import { TEXT_READER_ROW_SLACK } from '../constants/readers.constants';
 
 /** Arrow/Parquet values → reader cells: bigint → number (string when unsafe), bytes → hex, nested → JSON. */
@@ -22,7 +25,8 @@ export class ColumnarReader implements TabularReader {
   readonly name = 'columnar';
   readonly formats = [SourceFormat.PARQUET, SourceFormat.ARROW] as const;
 
-  async read(bytes: Buffer, format: SourceFormat, options: ReadOptions): Promise<ReadResult> {
+  async read(source: ByteSource, format: SourceFormat, options: ReadOptions): Promise<ReadResult> {
+    const bytes = await source.buffer();
     const name = path.parse(options.fileName).name || 'data';
     const limit = options.limits.maxRows + TEXT_READER_ROW_SLACK;
     try {
@@ -39,8 +43,14 @@ export class ColumnarReader implements TabularReader {
     const metadata = hyparquet.parquetMetadata(file);
     const header = hyparquet.parquetSchema(metadata).children.map((child) => child.element.name);
     const total = Number(metadata.num_rows);
-    const records = await hyparquet.parquetReadObjects({ file, rowEnd: Math.min(total, limit) });
-    const rows = records.map((record) => header.map((column) => toCell((record as Record<string, unknown>)[column])));
+    const end = Math.min(total, limit);
+    // Batches of PARQUET_BATCH_ROWS rows, decoded again on every pass (06 §2.2).
+    const rows = async function* () {
+      for (let start = 0; start < end; start += PARQUET_BATCH_ROWS) {
+        const records = await hyparquet.parquetReadObjects({ file, metadata, rowStart: start, rowEnd: Math.min(end, start + PARQUET_BATCH_ROWS) });
+        for (const record of records) yield header.map((column) => toCell((record as Record<string, unknown>)[column]));
+      }
+    };
     return { tables: [{ name, header, rows, ...(total > limit ? { truncatedAtRows: options.limits.maxRows } : {}) }], warnings: [] };
   }
 
@@ -51,14 +61,16 @@ export class ColumnarReader implements TabularReader {
     const temporal = fields.map((field) => arrow.DataType.isTimestamp(field.type) || arrow.DataType.isDate(field.type));
     const count = Math.min(table.numRows, limit);
     const columns = fields.map((_, i) => table.getChildAt(i));
-    const rows: RawCell[][] = [];
-    for (let r = 0; r < count; r++) {
-      rows.push(columns.map((column, c) => {
-        const value = column?.get(r);
-        if (temporal[c] && (typeof value === 'number' || typeof value === 'bigint')) return new Date(Number(value));
-        return toCell(value);
-      }));
-    }
+    // Arrow keeps the table columnar in memory; rows are produced one at a time on every pass.
+    const rows = async function* () {
+      for (let r = 0; r < count; r++) {
+        yield columns.map((column, c): RawCell => {
+          const value = column?.get(r);
+          if (temporal[c] && (typeof value === 'number' || typeof value === 'bigint')) return new Date(Number(value));
+          return toCell(value);
+        });
+      }
+    };
     return { tables: [{ name, header, rows, ...(table.numRows > limit ? { truncatedAtRows: options.limits.maxRows } : {}) }], warnings: [] };
   }
 }

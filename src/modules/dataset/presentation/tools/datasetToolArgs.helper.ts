@@ -1,6 +1,7 @@
 import { InvalidToolArgumentsError } from '../../../agent/domain';
 import {
   AggregateFn,
+  QUANTILE_SAMPLE_VALUES,
   ChartKind,
   FilterOp,
   SampleMode,
@@ -11,7 +12,7 @@ import {
   type AggregateSpec,
   type CellValue,
   type DatasetRow,
-  type DatasetTable,
+  type ColumnMeta,
   type FilterClause,
   type GroupByClause,
   type JoinClause,
@@ -104,11 +105,12 @@ function cell(value: CellValue | string | null): string {
 export function aggregateMarkdown(result: AggregateResult): string {
   const head = `| ${result.columns.map((c) => mdCell(c, 40)).join(' | ')} |\n|${result.columns.map(() => '---').join('|')}|`;
   const rows = result.rows.map((row) => `| ${row.map((v) => cell(typeof v === 'number' ? Number(v.toFixed(6)) : v)).join(' | ')} |`);
-  const footer = `\n\n${result.matchedRows} dòng khớp bộ lọc · ${result.groupCount} nhóm${result.truncated ? ` · chỉ hiện ${result.rows.length} (DATASET_QUERY_MAX_ROWS / limit)` : ''}`;
+  const approximate = result.approximate?.length ? ` · ${result.approximate.join(', ')} ước lượng trên mẫu ${QUANTILE_SAMPLE_VALUES.toLocaleString('en-US')} giá trị/nhóm` : '';
+  const footer = `\n\n${result.matchedRows} dòng khớp bộ lọc · ${result.groupCount} nhóm${result.truncated ? ` · chỉ hiện ${result.rows.length} (DATASET_QUERY_MAX_ROWS / limit)` : ''}${approximate}`;
   return `${head}\n${rows.join('\n')}${footer}`;
 }
 
-export function rowsMarkdown(table: DatasetTable, rows: DatasetRow[]): string {
+export function rowsMarkdown(table: { columns: readonly ColumnMeta[] }, rows: DatasetRow[]): string {
   const columns = table.columns.slice(0, 30);
   const head = `| ${columns.map((c) => mdCell(c.name, 30)).join(' | ')} |\n|${columns.map(() => '---').join('|')}|`;
   return `${head}\n${rows.map((row) => `| ${columns.map((_, i) => cell(originalText(row, i))).join(' | ')} |`).join('\n')}`;

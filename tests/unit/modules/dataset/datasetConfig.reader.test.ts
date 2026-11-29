@@ -9,12 +9,15 @@ afterEach(() => {
 
 /** 05 §3: every DATASET_* has a default; off unless DATASET_ENABLED=true; bad values fail at startup. */
 describe('readDatasetConfig', () => {
-  it('defaults: disabled, 25 MB / 200k rows (measured, Q4) / 20 sheets, TTL 30 days, one ingest at a time', () => {
+  it('defaults: disabled, 25 MB / 1M rows (streaming, 06) / 20 sheets, TTL 30 days, one ingest at a time', () => {
     const config = readDatasetConfig();
     expect(config.enabled).toBe(false);
     expect(config.limits).toEqual(DEFAULT_DATASET_LIMITS);
     expect(config.limits.maxBytes).toBe(26_214_400);
-    expect(config.limits.maxRows).toBe(200_000);
+    expect(config.limits.maxRows).toBe(1_000_000);
+    expect(config.limits.maxRowsInMemory).toBe(200_000);
+    expect(config.chunkRows).toBe(50_000);
+    expect(config.cacheMb).toBe(64);
     expect(config.maxConcurrentIngest).toBe(1);
     expect(config.limits.maxSheets).toBe(20);
     expect([config.ttlDays, config.typeConfidence, config.maxPerRequest, config.agentMaxToolCalls]).toEqual([30, 0.95, 5, 10]);

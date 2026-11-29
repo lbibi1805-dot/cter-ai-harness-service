@@ -13,3 +13,9 @@ export enum DatasetUploadParam {
   CONVERSATION_ID = 'conversationId',
   NAME_HEADER = 'x-file-name',
 }
+
+/** Monitoring switch (ADMIN_TOKEN), outside `/api/datasets/` so the CHAT_API_TOKEN router never matches it. */
+export enum DatasetAdminPath {
+  STATUS = '/api/dataset-admin/status',
+  ACTIVE = '/api/dataset-admin/active',
+}

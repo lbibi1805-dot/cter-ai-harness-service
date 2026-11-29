@@ -1,11 +1,11 @@
 import type { Cardinality, TableRole } from '../enums/dataset.enums';
-import type { DatasetTable } from './dataset.interface';
+import type { DatasetTable, TableHandle } from './dataset.interface';
 
 /** A table taking part in relation discovery, named `<dataset>/<table>` when several datasets are involved. */
 export interface RelationTable {
   /** Qualified name used in the output. */
   name: string;
-  table: DatasetTable;
+  table: TableHandle | DatasetTable;
 }
 
 export interface PrimaryKeyCandidate {

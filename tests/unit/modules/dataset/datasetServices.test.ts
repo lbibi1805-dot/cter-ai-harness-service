@@ -11,14 +11,20 @@ import {
   ModelStyle,
   ObjectStorageDatasetRepository,
   TabularReaderRegistry,
+  ColumnType,
+  chunkRow,
+  materialize,
   createDatasetModule,
   untracedNumbers,
+  type DatasetManifest,
   type DatasetModule,
+  type DatasetRow,
   type DatasetSettings,
 } from '../../../../src/modules/dataset';
+import { gzipSync } from 'zlib';
 import { ObjectPrefix } from '../../../../src/shared/storage';
 import { FakeObjectStorage } from '../../../support/countingAdapters';
-import { FIXED_NOW, datasetSettings, fixture } from '../../../support/datasetFixture';
+import { FIXED_NOW, datasetSettings, fixture, readTables } from '../../../support/datasetFixture';
 
 const TOKEN = 'chat-token';
 const SKILLS: Record<string, string> = {
@@ -53,10 +59,12 @@ describe('DatasetIngestService', () => {
     expect(keys.every((k) => k.startsWith(ObjectPrefix.DATASETS))).toBe(true);
     expect(keys).toEqual(expect.arrayContaining([
       `datasets/${summary.id}/raw.xlsx`, `datasets/${summary.id}/manifest.json`, `datasets/${summary.id}/profile.json`, `datasets/${summary.id}/inspect.md`,
-      `datasets/${summary.id}/ir/0/0.jsonl.gz`, `datasets/${summary.id}/ir/0/3.jsonl.gz`, `datasets/_conversations/conv-1.json`,
+      `datasets/_conversations/conv-1.json`,
     ]));
+    const generation = (await module.queries!.manifest(summary.id)).irGeneration;
+    expect(keys).toEqual(expect.arrayContaining([`datasets/${summary.id}/ir/${generation}/0/0.json.gz`, `datasets/${summary.id}/ir/${generation}/0/3.json.gz`]));
     const { table } = await module.queries!.table(summary.id, 'DonHang');
-    expect(table.rows).toHaveLength(61);
+    expect((await materialize(table)).rows).toHaveLength(61);
   });
 
   it('the same bytes are never parsed twice (sha256 index) — AC4', async () => {
@@ -87,7 +95,7 @@ describe('DatasetIngestService', () => {
     expect(manifest.encodingOverride).toBe('windows-1252');
     module.queries!.forget(summary.id);
     const { table } = await module.queries!.table(summary.id);
-    expect(table.rows[0].o[1]).toBe('Hµ Néi');
+    expect((await materialize(table)).rows[0].o[1]).toBe('Hµ Néi');
   });
 
   it('inspect.md: sections, numbers from the profile and the pandas cells (no LLM)', async () => {
@@ -304,14 +312,52 @@ describe('/api/datasets routes', () => {
 });
 
 describe('repository details', () => {
-  it('IR round-trips through gzip JSON Lines chunks exactly', async () => {
+  it('IR round-trips through gzip column chunks exactly (irVersion 2, one generation folder)', async () => {
     const repo = new ObjectStorageDatasetRepository(storage);
     const ingest = new DatasetIngestService(repo, new TabularReaderRegistry(datasetSettings().limits), null, datasetSettings({ chunkRows: 7 }), () => FIXED_NOW);
     const s = await ingest.ingest({ bytes: fixture('orders.csv'), fileName: 'orders.csv' });
     const manifest = (await repo.readManifest(s.id))!;
+    expect(manifest.irVersion).toBe(2);
     expect(manifest.tables[0].chunks).toBe(9);
-    const table = (await repo.readTable(s.id, 0, manifest))!;
-    expect(table.rows).toHaveLength(61);
-    expect(table.rows[60].o).toEqual(table.rows[4].o);
+    const rows: DatasetRow[] = [];
+    for (let n = 0; n < manifest.tables[0].chunks; n++) {
+      const chunk = (await repo.readChunk(s.id, 0, n, manifest))!;
+      for (let r = 0; r < chunk.length; r++) rows.push(chunkRow(chunk, r));
+    }
+    expect(rows).toHaveLength(61);
+    expect(rows[60].o).toEqual(rows[4].o);
+    const expected = (await readTables('orders.csv')).tables[0].rows;
+    expect(rows).toEqual(expected);
+    const keys = (await storage.list(`datasets/${s.id}/ir/`)).map((o) => o.key);
+    expect(keys.every((k) => k.includes(`/ir/${manifest.irGeneration}/`))).toBe(true);
+  });
+
+  it('a re-ingest writes a new generation and drops the old chunks', async () => {
+    const repo = new ObjectStorageDatasetRepository(storage);
+    let clock = FIXED_NOW.getTime();
+    const ingest = new DatasetIngestService(repo, new TabularReaderRegistry(datasetSettings().limits), null, datasetSettings({ chunkRows: 7 }), () => new Date(clock));
+    const s = await ingest.ingest({ bytes: fixture('orders.csv'), fileName: 'orders.csv' });
+    const before = (await repo.readManifest(s.id))!.irGeneration;
+    clock += 60_000;
+    const after = await ingest.reingest(s.id, 'windows-1252');
+    expect(after.irGeneration).not.toBe(before);
+    const keys = (await storage.list(`datasets/${s.id}/ir/`)).map((o) => o.key);
+    expect(keys.length).toBe(9);
+    expect(keys.every((k) => k.includes(`/ir/${after.irGeneration}/`))).toBe(true);
+  });
+
+  it('irVersion 1 datasets (29/11 row chunks) are still readable', async () => {
+    const repo = new ObjectStorageDatasetRepository(storage);
+    const rows: DatasetRow[] = [{ o: ['1.234,5', 'Hà Nội'], v: [1234.5, 'Hà Nội'] }, { o: [null, 'Huế'], v: [7, 'Huế'] }];
+    await storage.put('datasets/ds_000000000000000000000001/ir/0/0.jsonl.gz', gzipSync(Buffer.from(rows.map((r) => JSON.stringify(r)).join('\n'))), { contentType: 'application/gzip' });
+    const manifest = {
+      id: 'ds_000000000000000000000001', sourceName: 'v1.csv', sourceFormat: 'delimited', reader: 'delimited-text', sizeBytes: 1, sha256: '', createdAt: '', warnings: [], conversations: [], inspectCharts: [],
+      tables: [{ name: 'v1', rowCount: 2, columnCount: 2, truncated: false, chunks: 1, columns: [
+        { name: 'gia', originalHeader: 'gia', type: ColumnType.DECIMAL, typeConfidence: 1, nullable: false },
+        { name: 'tinh', originalHeader: 'tinh', type: ColumnType.CATEGORICAL, typeConfidence: 1, nullable: false },
+      ] }],
+    } as unknown as DatasetManifest;
+    const chunk = (await repo.readChunk(manifest.id, 0, 0, manifest))!;
+    expect([chunkRow(chunk, 0), chunkRow(chunk, 1)]).toEqual([{ o: ['1.234,5', 'Hà Nội'], v: [1234.5, 'Hà Nội'] }, { o: ['7', 'Huế'], v: [7, 'Huế'] }]);
   });
 });

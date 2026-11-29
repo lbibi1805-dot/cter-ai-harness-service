@@ -2,7 +2,13 @@ import * as chardet from 'chardet';
 import * as iconv from 'iconv-lite';
 import { ValidationError } from '../../../shared/errors';
 import {
+  LegacyVietnameseEncoding,
+  decodeCp1252,
   decodeLegacyVietnamese,
+  decodeTcvn3,
+  vniPairs,
+  type EncodingChoice,
+  type StreamingTextDecoder,
   detectLegacyVietnamese,
   isLegacyVietnameseEncoding,
   normalizeDecodedText,
@@ -80,13 +86,85 @@ function count(text: string, test: (code: number) => boolean): number {
   return n;
 }
 
-function finish(raw: string, encoding: string, confidence: number, legacy = false): DecodedText {
-  const text = normalizeDecodedText(raw);
-  return {
-    text, encoding, confidence: Number(confidence.toFixed(3)), legacy,
-    replacementChars: count(text, (c) => c === 0xfffd),
-    controlChars: count(text, (c) => (c < 0x20 && c !== 0x09 && c !== 0x0a) || (c >= 0x7f && c <= 0x9f)),
-  };
+/** One charCodeAt loop (both marks are BMP code units, so surrogate pairs never match). */
+function counts(text: string): { replacementChars: number; controlChars: number } {
+  let replacementChars = 0;
+  let controlChars = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0x20 && c < 0x7f) continue;
+    if (c === 0xfffd) replacementChars++;
+    else if ((c < 0x20 && c !== 0x09 && c !== 0x0a) || (c >= 0x7f && c <= 0x9f)) controlChars++;
+  }
+  return { replacementChars, controlChars };
+}
+
+function choice(label: string, codec: string, confidence: number, legacy = false, skip = 0): EncodingChoice {
+  return { label, codec, confidence: Number(confidence.toFixed(3)), legacy, skip };
+}
+
+/** Raw text of a whole buffer with a chosen codec (BOM skipped), before normalisation. */
+function decodeWith(bytes: Buffer, c: EncodingChoice): string {
+  const body = c.skip ? bytes.subarray(c.skip) : bytes;
+  if (isLegacyVietnameseEncoding(c.codec)) return decodeLegacyVietnamese(body, c.codec);
+  return iconv.decode(body, c.codec);
+}
+
+/** Longest pending text without a newline before it is emitted anyway (very long lines). */
+const MAX_PENDING_CHARS = 1 << 20;
+
+/**
+ * Streaming decoder (06 §2.2): multi-byte sequences split across chunks are handled by iconv; text is emitted up to
+ * the last newline so `\r\n`, VNI letter pairs and NFC compositions are never cut in the middle.
+ */
+class ChunkedTextDecoder implements StreamingTextDecoder {
+  replacementChars = 0;
+  controlChars = 0;
+  private pending = '';
+  private skip: number;
+  private readonly iconvDecoder: ReturnType<typeof iconv.getDecoder> | null;
+
+  constructor(private readonly c: EncodingChoice) {
+    this.skip = c.skip;
+    this.iconvDecoder = isLegacyVietnameseEncoding(c.codec) ? null : iconv.getDecoder(c.codec);
+  }
+
+  write(chunk: Buffer): string {
+    let bytes = chunk;
+    if (this.skip > 0) {
+      const cut = Math.min(this.skip, bytes.length);
+      bytes = bytes.subarray(cut);
+      this.skip -= cut;
+    }
+    this.pending += this.raw(bytes);
+    let cut = this.pending.lastIndexOf('\n') + 1;
+    if (cut === 0 && this.pending.length > MAX_PENDING_CHARS) cut = this.pending.length - 2;
+    if (cut <= 0) return '';
+    const ready = this.pending.slice(0, cut);
+    this.pending = this.pending.slice(cut);
+    return this.finish(ready);
+  }
+
+  end(): string {
+    const rest = this.pending + (this.iconvDecoder ? this.iconvDecoder.end() ?? '' : '');
+    this.pending = '';
+    return this.finish(rest);
+  }
+
+  private raw(bytes: Buffer): string {
+    if (this.iconvDecoder) return this.iconvDecoder.write(bytes);
+    // TCVN3 is one byte per character; VNI pairs are resolved on whole lines in finish().
+    return this.c.codec === LegacyVietnameseEncoding.TCVN3 ? decodeTcvn3(bytes) : decodeCp1252(bytes);
+  }
+
+  private finish(text: string): string {
+    const decoded = this.c.codec === LegacyVietnameseEncoding.VNI ? vniPairs(text) : text;
+    const normalized = normalizeDecodedText(decoded);
+    const n = counts(normalized);
+    this.replacementChars += n.replacementChars;
+    this.controlChars += n.controlChars;
+    return normalized;
+  }
 }
 
 /**
@@ -100,29 +178,43 @@ export class IconvEncodingDetector implements EncodingDetector {
   }
 
   decode(bytes: Buffer, forced?: string): DecodedText {
+    const c = this.choose(bytes, forced);
+    const text = normalizeDecodedText(decodeWith(bytes, c));
+    return { text, encoding: c.label, confidence: c.confidence, legacy: c.legacy, ...counts(text) };
+  }
+
+  decoder(c: EncodingChoice): StreamingTextDecoder {
+    return new ChunkedTextDecoder(c);
+  }
+
+  /**
+   * Picks the encoding from `bytes` (the whole file when it is in memory, else its first megabytes): the same
+   * stages as decode(), without decoding the whole text.
+   */
+  choose(bytes: Buffer, forced?: string): EncodingChoice {
     if (forced) {
       if (!this.isSupported(forced)) throw new ValidationError(`unknown encoding "${forced}"`);
-      if (isLegacyVietnameseEncoding(forced)) return finish(decodeLegacyVietnamese(bytes, forced), forced.toLowerCase(), 1, true);
+      if (isLegacyVietnameseEncoding(forced)) return choice(forced.toLowerCase(), forced.toLowerCase(), 1, true);
       const bom = bomOf(bytes);
-      return finish(iconv.decode(bom ? bytes.subarray(bom.bytes.length) : bytes, forced), forced.toLowerCase(), 1);
+      return choice(forced.toLowerCase(), forced, 1, false, bom ? bom.bytes.length : 0);
     }
     const bom = bomOf(bytes);
-    if (bom) return finish(iconv.decode(bytes.subarray(bom.bytes.length), bom.encoding), `${bom.encoding} (BOM)`, 1);
+    if (bom) return choice(`${bom.encoding} (BOM)`, bom.encoding, 1, false, bom.bytes.length);
     const wide = wideCandidates(bytes);
     if (wide.length) {
       const sample = bytes.subarray(0, ENCODING_SAMPLE_BYTES);
       const best = wide.map((name) => ({ name, quality: scoreText(iconv.decode(sample, name)) })).sort((a, b) => b.quality.score - a.quality.score)[0];
-      if (best.quality.score > WIDE_MIN_SCORE) return finish(iconv.decode(bytes, best.name), best.name, 0.9);
+      if (best.quality.score > WIDE_MIN_SCORE) return choice(best.name, best.name, 0.9);
     }
     if (isValidUtf8(bytes)) {
       const ascii = bytes.every((b) => b < 0x80);
-      return finish(bytes.toString('utf-8'), ascii ? 'ascii' : 'utf-8', 1);
+      return choice(ascii ? 'ascii' : 'utf-8', 'utf-8', 1);
     }
-    if (nearlyUtf8(bytes)) return finish(bytes.toString('utf-8'), 'utf-8', 0.7);
+    if (nearlyUtf8(bytes)) return choice('utf-8', 'utf-8', 0.7);
     return this.bestGuess(bytes);
   }
 
-  private bestGuess(bytes: Buffer): DecodedText {
+  private bestGuess(bytes: Buffer): EncodingChoice {
     const sample = bytes.subarray(0, ENCODING_SAMPLE_BYTES);
     const legacy = detectLegacyVietnamese(sample);
     const analysed = chardet.analyse(sample).filter((match) => iconv.encodingExists(match.name)).slice(0, MAX_CHARDET_CANDIDATES);
@@ -149,7 +241,7 @@ export class IconvEncodingDetector implements EncodingDetector {
         confidence = Math.min(0.95, 0.6 + quality.plausibleWords * 0.3);
       }
     }
-    if (isLegacyVietnameseEncoding(best.name)) return finish(decodeLegacyVietnamese(bytes, best.name), best.name, confidence, true);
-    return finish(iconv.decode(bytes, best.name), best.name, confidence);
+    if (isLegacyVietnameseEncoding(best.name)) return choice(best.name, best.name, confidence, true);
+    return choice(best.name, best.name, confidence);
   }
 }

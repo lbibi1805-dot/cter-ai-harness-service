@@ -24,7 +24,15 @@ export function isEmptyCell(cell: RawCell): boolean {
   return cell === null || (typeof cell === 'string' && cell.trim() === '');
 }
 
+/** Longest null token (`không có`, `#value!`…): longer text is never one, so most cells skip the lowercase copy. */
+const MAX_NULL_TOKEN_LENGTH = Math.max(...[...NULL_TOKENS].map((t) => t.length));
+
 export function isNullToken(text: string): boolean {
+  if (text.length > MAX_NULL_TOKEN_LENGTH) {
+    const trimmed = text.trim();
+    if (trimmed.length > MAX_NULL_TOKEN_LENGTH) return false;
+    return NULL_TOKENS.has(trimmed.toLowerCase());
+  }
   return NULL_TOKENS.has(text.trim().toLowerCase());
 }
 

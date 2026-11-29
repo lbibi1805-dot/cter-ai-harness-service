@@ -38,7 +38,7 @@ async function orders() {
 describe('dataset_aggregate DSL (U8)', () => {
   it('sum / count by month, sorted', async () => {
     const t = await orders();
-    const result = runAggregate(frameOf(t), {
+    const result = await runAggregate(frameOf(t), {
       table: 'orders', groupBy: [{ col: 'ngay_dat', bucket: DateBucket.MONTH }],
       metrics: [{ fn: AggregateFn.SUM, col: 'thanh_tien', as: 'doanh_thu' }, { fn: AggregateFn.COUNT, as: 'so_don' }],
       sort: [{ by: 'ngay_dat_month', dir: SortDirection.ASC }],
@@ -52,58 +52,58 @@ describe('dataset_aggregate DSL (U8)', () => {
 
   it('filters (in, between, is_null, contains) and limit', async () => {
     const t = await orders();
-    const delivered = runAggregate(frameOf(t), { table: 'orders', filter: [{ col: 'trang_thai', op: FilterOp.IN, value: ['Đã giao'] }], metrics: [{ fn: AggregateFn.COUNT }] }, LIMITS);
+    const delivered = await runAggregate(frameOf(t), { table: 'orders', filter: [{ col: 'trang_thai', op: FilterOp.IN, value: ['Đã giao'] }], metrics: [{ fn: AggregateFn.COUNT }] }, LIMITS);
     expect(delivered.rows[0][0]).toBe(column(t, 'trang_thai').values.filter((v) => v === 'Đã giao').length);
-    const between = runAggregate(frameOf(t), { table: 'orders', filter: [{ col: 'so_luong', op: FilterOp.BETWEEN, value: [2, 3] }] }, LIMITS);
+    const between = await runAggregate(frameOf(t), { table: 'orders', filter: [{ col: 'so_luong', op: FilterOp.BETWEEN, value: [2, 3] }] }, LIMITS);
     expect(between.matchedRows).toBe((column(t, 'so_luong').values as number[]).filter((v) => v >= 2 && v <= 3).length);
-    const nulls = runAggregate(frameOf(t), { table: 'orders', filter: [{ col: 'ghi_chu', op: FilterOp.IS_NULL }] }, LIMITS);
+    const nulls = await runAggregate(frameOf(t), { table: 'orders', filter: [{ col: 'ghi_chu', op: FilterOp.IS_NULL }] }, LIMITS);
     expect(nulls.matchedRows).toBe(column(t, 'ghi_chu').values.filter((v) => v === null).length);
-    const limited = runAggregate(frameOf(t), { table: 'orders', groupBy: [{ col: 'ma_don' }], limit: 5 }, LIMITS);
+    const limited = await runAggregate(frameOf(t), { table: 'orders', groupBy: [{ col: 'ma_don' }], limit: 5 }, LIMITS);
     expect(limited.rows).toHaveLength(5);
     expect(limited.truncated).toBe(true);
   });
 
   it('number bins, median / p90 / std', async () => {
     const t = await orders();
-    const bins = runAggregate(frameOf(t), { table: 'orders', groupBy: [{ col: 'don_gia', bucket: 'bins:3' }] }, LIMITS);
+    const bins = await runAggregate(frameOf(t), { table: 'orders', groupBy: [{ col: 'don_gia', bucket: 'bins:3' }] }, LIMITS);
     expect(bins.rows.length).toBeLessThanOrEqual(3);
-    const stats = runAggregate(frameOf(t), { table: 'orders', metrics: [{ fn: AggregateFn.MEDIAN, col: 'so_luong' }, { fn: AggregateFn.P90, col: 'so_luong' }, { fn: AggregateFn.STD, col: 'so_luong' }] }, LIMITS);
+    const stats = await runAggregate(frameOf(t), { table: 'orders', metrics: [{ fn: AggregateFn.MEDIAN, col: 'so_luong' }, { fn: AggregateFn.P90, col: 'so_luong' }, { fn: AggregateFn.STD, col: 'so_luong' }] }, LIMITS);
     expect(stats.rows[0].every((v) => typeof v === 'number')).toBe(true);
   });
 
   it('validates column names, ops, numeric metrics and the group cap', async () => {
     const f = frameOf(await orders());
-    expect(() => runAggregate(f, { table: 'o', groupBy: [{ col: 'nope' }] }, LIMITS)).toThrow(/unknown column "nope"/);
-    expect(() => runAggregate(f, { table: 'o', metrics: [{ fn: AggregateFn.SUM, col: 'tinh' }] }, LIMITS)).toThrow(/needs a numeric column/);
-    expect(() => runAggregate(f, { table: 'o', filter: [{ col: 'tinh', op: 'like' as FilterOp, value: 'x' }] }, LIMITS)).toThrow(/unknown op/);
-    expect(() => runAggregate(f, { table: 'o', groupBy: [{ col: 'tinh', bucket: DateBucket.MONTH }] }, LIMITS)).toThrow(/needs a date column/);
-    expect(() => runAggregate(f, { table: 'o', groupBy: [{ col: 'ma_don' }] }, { maxRows: 10, maxGroups: 5 })).toThrow(/DATASET_QUERY_MAX_GROUPS/);
+    await expect(runAggregate(f, { table: 'o', groupBy: [{ col: 'nope' }] }, LIMITS)).rejects.toThrow(/unknown column "nope"/);
+    await expect(runAggregate(f, { table: 'o', metrics: [{ fn: AggregateFn.SUM, col: 'tinh' }] }, LIMITS)).rejects.toThrow(/needs a numeric column/);
+    await expect(runAggregate(f, { table: 'o', filter: [{ col: 'tinh', op: 'like' as FilterOp, value: 'x' }] }, LIMITS)).rejects.toThrow(/unknown op/);
+    await expect(runAggregate(f, { table: 'o', groupBy: [{ col: 'tinh', bucket: DateBucket.MONTH }] }, LIMITS)).rejects.toThrow(/needs a date column/);
+    await expect(runAggregate(f, { table: 'o', groupBy: [{ col: 'ma_don' }] }, { maxRows: 10, maxGroups: 5 })).rejects.toThrow(/DATASET_QUERY_MAX_GROUPS/);
   });
 
   it('join orders → customers by ma_kh (left join, joined columns "<table>.<col>")', async () => {
     const customers = (await readTables('customers.csv')).tables[0];
     const joined = joinFrames(frameOf(await orders()), frameOf(customers), 'customers', [['ma_kh', 'ma_kh']]);
     expect(joined.columns).toContain('customers.hang');
-    const byTier = runAggregate(joined, { table: 'o', groupBy: [{ col: 'customers.hang' }], metrics: [{ fn: AggregateFn.COUNT }] }, LIMITS);
+    const byTier = await runAggregate(joined, { table: 'o', groupBy: [{ col: 'customers.hang' }], metrics: [{ fn: AggregateFn.COUNT }] }, LIMITS);
     expect(byTier.rows.reduce((s, r) => s + (r[1] as number), 0)).toBe(61);
     expect(byTier.rows.some((r) => r[0] === null)).toBe(true);
   });
 
   it('samples: head, seeded random, outliers', async () => {
     const t = await orders();
-    expect(sampleRows(t, { table: 'o', n: 3, mode: SampleMode.HEAD }, 1).map((r) => r.o[0])).toEqual(['DH0001', 'DH0002', 'DH0003']);
-    expect(sampleRows(t, { table: 'o', n: 5, mode: SampleMode.RANDOM }, 1)).toEqual(sampleRows(t, { table: 'o', n: 5, mode: SampleMode.RANDOM }, 1));
-    expect(sampleRows(t, { table: 'o', n: 1, mode: SampleMode.OUTLIERS, column: 'so_luong' }, 1)[0].v[5]).toBe(500);
+    expect((await sampleRows(t, { table: 'o', n: 3, mode: SampleMode.HEAD }, 1)).map((r) => r.o[0])).toEqual(['DH0001', 'DH0002', 'DH0003']);
+    expect(await sampleRows(t, { table: 'o', n: 5, mode: SampleMode.RANDOM }, 1)).toEqual(await sampleRows(t, { table: 'o', n: 5, mode: SampleMode.RANDOM }, 1));
+    expect((await sampleRows(t, { table: 'o', n: 1, mode: SampleMode.OUTLIERS, column: 'so_luong' }, 1))[0].v[5]).toBe(500);
   });
 
   it('chart data for every chart kind', async () => {
     const t = await orders();
-    expect(buildChartData(t, { kind: ChartKind.HISTOGRAM, table: 'o', column: 'don_gia' }, LIMITS, 1).series[0].points.reduce((s, p) => s + p.y, 0)).toBe(61);
-    expect(buildChartData(t, { kind: ChartKind.BOX, table: 'o', column: 'so_luong', groupBy: 'trang_thai' }, LIMITS, 1).boxes!.length).toBeGreaterThan(0);
-    expect(buildChartData(t, { kind: ChartKind.SCATTER, table: 'o', column: 'so_luong', y: 'thanh_tien' }, LIMITS, 1).series[0].points).toHaveLength(61);
-    const bar = buildChartData(t, { kind: ChartKind.BAR, table: 'o', aggregate: { table: 'o', groupBy: [{ col: 'tinh' }], metrics: [{ fn: AggregateFn.SUM, col: 'thanh_tien' }] } }, LIMITS, 1);
+    expect((await buildChartData(t, { kind: ChartKind.HISTOGRAM, table: 'o', column: 'don_gia' }, LIMITS, 1)).series[0].points.reduce((s, p) => s + p.y, 0)).toBe(61);
+    expect((await buildChartData(t, { kind: ChartKind.BOX, table: 'o', column: 'so_luong', groupBy: 'trang_thai' }, LIMITS, 1)).boxes!.length).toBeGreaterThan(0);
+    expect((await buildChartData(t, { kind: ChartKind.SCATTER, table: 'o', column: 'so_luong', y: 'thanh_tien' }, LIMITS, 1)).series[0].points).toHaveLength(61);
+    const bar = await buildChartData(t, { kind: ChartKind.BAR, table: 'o', aggregate: { table: 'o', groupBy: [{ col: 'tinh' }], metrics: [{ fn: AggregateFn.SUM, col: 'thanh_tien' }] } }, LIMITS, 1);
     expect(bar.series[0].points.length).toBeGreaterThan(3);
-    expect(() => buildChartData(t, { kind: ChartKind.LINE, table: 'o' }, LIMITS, 1)).toThrow(/needs "aggregate"/);
+    await expect(buildChartData(t, { kind: ChartKind.LINE, table: 'o' }, LIMITS, 1)).rejects.toThrow(/needs "aggregate"/);
   });
 
   it('/inspect /eda /model commands', () => {
@@ -114,20 +114,22 @@ describe('dataset_aggregate DSL (U8)', () => {
   });
 });
 
-async function relationInput(): Promise<{ tables: RelationTable[]; profiles: ReturnType<typeof profileTable>[] }> {
+async function relationInput(): Promise<{ tables: RelationTable[]; profiles: Awaited<ReturnType<typeof profileTable>>[] }> {
   const tables: RelationTable[] = [];
   for (const name of ['customers.csv', 'orders.csv', 'products.csv']) {
     const t = (await readTables(name)).tables[0];
     tables.push({ name: t.name, table: t });
   }
-  return { tables, profiles: tables.map((t) => profileTable(t.table, profileOptions())) };
+  const profiles = [];
+  for (const t of tables) profiles.push(await profileTable(t.table, profileOptions()));
+  return { tables, profiles };
 }
 
 /** U8 / AC6: modelling on customers ← orders → products. */
 describe('dataset_relations (AC6)', () => {
   it('finds the PKs, both FKs with coverage / orphans, cardinality and roles', async () => {
     const { tables, profiles } = await relationInput();
-    const report = discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 });
+    const report = await discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 });
     const pk = (table: string) => report.primaryKeys.find((p) => p.table === table)?.columns;
     expect(pk('customers')).toEqual(['ma_kh']);
     expect(pk('products')).toEqual(['ma_sp']);
@@ -146,7 +148,7 @@ describe('dataset_relations (AC6)', () => {
 
   it('the generated DDL runs on Postgres (PGlite) and enforces the keys', async () => {
     const { tables, profiles } = await relationInput();
-    const report = discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 });
+    const report = await discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 });
     const db = new PGlite();
     await db.exec(report.ddl);
     await db.exec(`INSERT INTO "customers" ("ma_kh", "ten_kh", "tinh", "ngay_dang_ky", "hang") VALUES ('KH001', 'A', 'Hà Nội', '2025-01-01', 'Vàng')`);
@@ -158,7 +160,7 @@ describe('dataset_relations (AC6)', () => {
 
   it('the ERD draft is PlantUML with every entity and relation', async () => {
     const { tables, profiles } = await relationInput();
-    const { erdPlantUml } = discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 });
+    const { erdPlantUml } = await discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 });
     expect(erdPlantUml.startsWith('@startuml')).toBe(true);
     expect(erdPlantUml.trim().endsWith('@enduml')).toBe(true);
     expect(erdPlantUml).toMatch(/entity "orders" as orders/);
@@ -175,7 +177,7 @@ describe('suggested pandas cells', () => {
 
   it('a cell per quality problem, with the profile numbers and concrete code', async () => {
     const { tables } = await readTables('orders-semicolon-vn.csv');
-    const tp = profileTable(tables[0], profileOptions());
+    const tp = await profileTable(tables[0], profileOptions());
     const profile = { tables: [tp], tableCount: 1 } as DatasetProfile;
     const cells = buildPythonCells(manifestOf('delimited', ';'), profile);
     expect(cells[0].stage).toBe(PythonCellStage.LOAD);
@@ -191,7 +193,7 @@ describe('suggested pandas cells', () => {
 
   it('modelling cells check keys and orphan foreign keys', async () => {
     const { tables, profiles } = await relationInput();
-    const cells = buildModellingCells(discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 }));
+    const cells = buildModellingCells(await discoverRelations(tables, profiles, { minCoverage: 0.9, maxDistinct: 100_000, fdSampleRows: 5000 }));
     const fk = cells.find((c) => c.title.startsWith('Khoá ngoại — orders.ma_kh'))!;
     expect(fk.problem).toContain('1 dòng mồ côi');
     expect(fk.code).toContain("indicator=True");

@@ -11,11 +11,14 @@ import {
   DEFAULT_DATASET_QUERY_MAX_ROWS,
   DEFAULT_DATASET_TTL_DAYS,
   DEFAULT_DATASET_TYPE_CONFIDENCE,
+  DEFAULT_DATASET_CACHE_MB,
   TabularReaderRegistry,
-  buildDatasetTable,
+  buildTables,
+  chunkSourceOf,
+  materialize,
   profileTable,
   originalText,
-  structureTable,
+  type DatasetChunk,
   type DatasetSettings,
   type DatasetTable,
   type IngestLimits,
@@ -48,6 +51,7 @@ export function datasetSettings(overrides: Partial<DatasetSettings> = {}, limits
     maxConcurrentIngest: 2,
     inspectCharts: 0,
     agentMaxToolCalls: DEFAULT_DATASET_AGENT_MAX_TOOL_CALLS,
+    cacheMb: DEFAULT_DATASET_CACHE_MB,
     ...overrides,
   };
 }
@@ -58,11 +62,23 @@ export function profileOptions(sampleRows = DEFAULT_DATASET_PROFILE_SAMPLE_ROWS)
   return { sampleRows, seed: 1, now: FIXED_NOW, highNullRatio: 0.3, correlationThreshold: 0.5 };
 }
 
+/** Small chunks in tests (7 rows) so every multi-chunk path runs on the small fixtures; DATASET_TEST_CHUNK_ROWS overrides. */
+export function chunkRows(): number {
+  return Number(process.env.DATASET_TEST_CHUNK_ROWS ?? 7);
+}
+
 /** Fixture → IR tables through the real registry + structure + typing (no storage). */
 export async function readTables(name: string, limits: Partial<IngestLimits> = {}, encoding?: string): Promise<{ tables: DatasetTable[]; format: string; reader: string; encoding?: string; warnings: string[] }> {
   const all = { ...DEFAULT_DATASET_LIMITS, ...limits };
   const read = await new TabularReaderRegistry(all).read(fixture(name), name, encoding);
-  const tables = read.result.tables.flatMap((raw) => structureTable(raw, all.maxColumns).map((s) => buildDatasetTable(s, raw, { typeConfidence: DEFAULT_DATASET_TYPE_CONFIDENCE, maxCellChars: all.maxCellChars, maxRows: all.maxRows })));
+  const tables: DatasetTable[] = [];
+  for (const raw of read.result.tables) {
+    const chunks: DatasetChunk[][] = [];
+    const infos = await buildTables(raw, { typeConfidence: DEFAULT_DATASET_TYPE_CONFIDENCE, maxCellChars: all.maxCellChars, maxRows: all.maxRows, maxColumns: all.maxColumns, chunkRows: chunkRows() }, (t, chunk) => {
+      (chunks[t] ??= []).push(chunk);
+    });
+    for (const [t, info] of infos.entries()) tables.push(await materialize({ ...info, chunks: chunkSourceOf(chunks[t] ?? []) }));
+  }
   return {
     tables, format: read.format, reader: read.reader, ...(read.result.encoding ? { encoding: read.result.encoding } : {}),
     warnings: [...read.result.warnings, ...tables.flatMap((t) => t.warnings)].map((w) => w.code),
@@ -71,7 +87,7 @@ export async function readTables(name: string, limits: Partial<IngestLimits> = {
 
 export async function profileOf(name: string, table = 0): Promise<{ table: DatasetTable; profile: TableProfile }> {
   const { tables } = await readTables(name);
-  return { table: tables[table], profile: profileTable(tables[table], profileOptions()) };
+  return { table: tables[table], profile: await profileTable(tables[table], profileOptions()) };
 }
 
 export function column(table: DatasetTable, name: string): { index: number; values: unknown[]; originals: (string | null)[] } {

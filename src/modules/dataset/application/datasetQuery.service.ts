@@ -16,36 +16,84 @@ import {
   type DatasetManifest,
   type DatasetProfile,
   type DatasetRepository,
+  chunkBytes,
+  type ChunkSource,
+  type DatasetChunk,
   type DatasetRow,
-  type DatasetTable,
   type PythonCell,
   type RelationReport,
   type RelationTable,
   type SampleSpec,
+  type TableHandle,
   type TableProfile,
 } from '../domain';
-import { RELATION_FD_SAMPLE_ROWS, RELATION_MAX_DISTINCT, RELATION_MIN_COVERAGE, TABLE_CACHE_SIZE } from './constants/datasetQuery.constants';
+import { RELATION_FD_SAMPLE_ROWS, RELATION_MAX_DISTINCT, RELATION_MIN_COVERAGE } from './constants/datasetQuery.constants';
 import { newChartId } from './datasetIngest.service';
 import type { DatasetSettings } from './interfaces/datasetService.interface';
 
 export interface LoadedTable {
   manifest: DatasetManifest;
   index: number;
-  table: DatasetTable;
+  table: TableHandle;
+}
+
+/** Decoded chunks shared by every tool call, bounded by size (DATASET_CACHE_MB), least recently used first out. */
+class ChunkCache {
+  private readonly entries = new Map<string, { chunk: DatasetChunk; bytes: number }>();
+  bytes = 0;
+
+  constructor(private readonly limit: number) {}
+
+  get(key: string): DatasetChunk | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    return entry.chunk;
+  }
+
+  set(key: string, chunk: DatasetChunk): void {
+    const bytes = chunkBytes(chunk);
+    // A chunk bigger than the whole cache is used once and not kept.
+    if (bytes > this.limit) return;
+    this.delete(key);
+    this.entries.set(key, { chunk, bytes });
+    this.bytes += bytes;
+    while (this.bytes > this.limit) this.delete(this.entries.keys().next().value!);
+  }
+
+  delete(key: string): void {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    this.bytes -= entry.bytes;
+  }
+
+  forget(prefix: string): void {
+    for (const key of [...this.entries.keys()]) if (key.startsWith(prefix)) this.delete(key);
+  }
 }
 
 /**
  * Read side of the module (03 §1): profile, sample, aggregate DSL, charts, relations — all on the stored IR,
- * never the raw file. Tables stay in a small LRU so an agent run does not re-download chunks per tool call.
+ * never the raw file, read chunk by chunk (06 §2.3): memory = the chunk being read + a size-bounded chunk cache,
+ * whatever the table size.
  */
 export class DatasetQueryService {
-  private readonly cache = new Map<string, DatasetTable>();
+  private readonly cache: ChunkCache;
 
   constructor(
     private readonly repository: DatasetRepository,
     private readonly charts: ChartRenderer | null,
     private readonly settings: DatasetSettings,
-  ) {}
+  ) {
+    this.cache = new ChunkCache(settings.cacheMb * 1024 * 1024);
+  }
+
+  /** Decoded chunks held right now (monitoring). */
+  get cacheBytes(): number {
+    return this.cache.bytes;
+  }
 
   async manifest(id: string): Promise<DatasetManifest> {
     const manifest = await this.repository.readManifest(id);
@@ -75,23 +123,29 @@ export class DatasetQueryService {
     let index = name ? manifest.tables.findIndex((t) => t.name === name) : 0;
     if (index < 0 && name) index = manifest.tables.findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
     if (index < 0) throw new ValidationError(`table "${name}" not in dataset ${id}. Tables: ${manifest.tables.map((t) => t.name).join(', ')}`);
-    const key = `${id}:${index}:${manifest.encodingOverride ?? ''}:${manifest.tables[index].rowCount}`;
-    let table = this.cache.get(key);
-    if (table) {
-      this.cache.delete(key);
-    } else {
-      const loaded = await this.repository.readTable(id, index, manifest);
-      if (!loaded) throw new NotFoundError(`data of table "${manifest.tables[index].name}" (${id}) is missing on storage`);
-      table = loaded;
-    }
-    this.cache.set(key, table);
-    while (this.cache.size > TABLE_CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
+    const meta = manifest.tables[index];
+    const prefix = `${id}:${manifest.irGeneration ?? manifest.encodingOverride ?? 'v1'}:${index}:`;
+    const { repository, cache } = this;
+    const chunks: ChunkSource = async function* () {
+      for (let n = 0; n < meta.chunks; n++) {
+        const key = `${prefix}${n}`;
+        let chunk = cache.get(key);
+        if (!chunk) {
+          const loaded = await repository.readChunk(id, index, n, manifest);
+          if (!loaded) throw new NotFoundError(`data of table "${meta.name}" (${id}) is missing on storage (chunk ${n})`);
+          chunk = loaded;
+          cache.set(key, chunk);
+        }
+        yield chunk;
+      }
+    };
+    const table: TableHandle = { name: meta.name, columns: meta.columns, rowCount: meta.rowCount, emptyRows: 0, truncated: meta.truncated, warnings: [], chunks };
     return { manifest, index, table };
   }
 
-  /** Drops cached tables of one dataset (after a re-ingest). */
+  /** Drops cached chunks of one dataset (after a re-ingest). */
   forget(id: string): void {
-    for (const key of [...this.cache.keys()]) if (key.startsWith(`${id}:`)) this.cache.delete(key);
+    this.cache.forget(`${id}:`);
   }
 
   async tableProfile(id: string, name?: string): Promise<TableProfile> {
@@ -100,9 +154,9 @@ export class DatasetQueryService {
     return profile.tables.find((t) => t.name === manifest.tables[index].name) ?? profile.tables[index];
   }
 
-  async sample(id: string, spec: SampleSpec): Promise<{ table: DatasetTable; rows: DatasetRow[] }> {
+  async sample(id: string, spec: SampleSpec): Promise<{ table: TableHandle; rows: DatasetRow[] }> {
     const { table } = await this.table(id, spec.table);
-    return { table, rows: sampleRows(table, spec, PROFILE_SEED) };
+    return { table, rows: await sampleRows(table, spec, PROFILE_SEED) };
   }
 
   async aggregate(id: string, spec: AggregateSpec): Promise<AggregateResult> {
@@ -119,7 +173,7 @@ export class DatasetQueryService {
   async renderChart(id: string, spec: ChartSpec): Promise<{ chartId: string; title: string; points: number }> {
     if (!this.charts) throw new ValidationError('charts are unavailable on this server (no canvas renderer)');
     const { table } = await this.table(id, spec.table);
-    const data = buildChartData(table, spec, this.limits(), PROFILE_SEED);
+    const data = await buildChartData(table, spec, this.limits(), PROFILE_SEED);
     const chartId = newChartId();
     await this.repository.saveChart(id, chartId, await this.charts.render(data));
     const points = data.series.reduce((sum, s) => sum + s.points.length, 0) + (data.boxes?.length ?? 0);

@@ -5,6 +5,7 @@ import type { RouteContext } from '../../../shared/http/interfaces/router.interf
 import { sendJson } from '../../../shared/http/response';
 import type { DatasetIngestService } from '../application/datasetIngest.service';
 import type { DatasetQueryService } from '../application/datasetQuery.service';
+import type { DatasetSwitch } from '../application/datasetSwitch.service';
 import type { ChartRef } from '../application/interfaces/datasetService.interface';
 import { isChartId, isConversationKey, isDatasetId } from '../domain';
 import type { DatasetChartDto, DatasetDetailResponseDto, DatasetUploadResponseDto } from './dto/dataset.dto';
@@ -40,6 +41,7 @@ export class DatasetController {
     private readonly ingest: DatasetIngestService | null,
     private readonly queries: DatasetQueryService | null,
     private readonly maxBytes: number,
+    private readonly switcher: DatasetSwitch | null = null,
   ) {}
 
   /** `POST /api/datasets?name=sales.xlsx[&encoding=][&conversationId=]` with the file as the body → 201 summary. */
@@ -82,6 +84,7 @@ export class DatasetController {
 
   private enabled<T>(service: T | null): T {
     if (!service) throw new ServiceDisabledError('Datasets disabled: set DATASET_ENABLED=true (and CHAT_API_TOKEN) on the server');
+    if (this.switcher && !this.switcher.active) throw new ServiceDisabledError('Datasets switched off on the monitoring (Control Center → Dữ liệu bảng)');
     return service;
   }
 }

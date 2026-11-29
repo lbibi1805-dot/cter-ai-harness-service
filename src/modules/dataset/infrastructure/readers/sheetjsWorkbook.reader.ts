@@ -5,6 +5,7 @@ import {
   WarningCode,
   WarningSeverity,
   excelSerialToDate,
+  type ByteSource,
   type DatasetWarning,
   type EncodingDetector,
   type RawCell,
@@ -15,6 +16,7 @@ import {
 } from '../../domain';
 import { TEXT_READER_ROW_SLACK } from '../constants/readers.constants';
 import { encodingWarnings } from './delimitedText.reader';
+import { rowsOf } from './rowsOf.helper';
 
 /** Formats decoded by us first (text with an encoding) and handed to SheetJS as a string. */
 const TEXT_FORMATS: ReadonlySet<SourceFormat> = new Set([SourceFormat.HTML, SourceFormat.SPREADSHEET_XML]);
@@ -30,8 +32,12 @@ export class SheetJsWorkbookReader implements TabularReader {
 
   constructor(private readonly encodings: EncodingDetector) {}
 
-  async read(bytes: Buffer, format: SourceFormat, options: ReadOptions): Promise<ReadResult> {
-    const limit = options.limits.maxRows + TEXT_READER_ROW_SLACK;
+  async read(source: ByteSource, format: SourceFormat, options: ReadOptions): Promise<ReadResult> {
+    const bytes = await source.buffer();
+    // SheetJS builds the whole sheet in memory: its own row cap (06 §2.2, DATASET_MAX_ROWS_IN_MEMORY).
+    const inMemoryCap = options.limits.maxRowsInMemory < options.limits.maxRows;
+    const maxRows = Math.min(options.limits.maxRows, options.limits.maxRowsInMemory);
+    const limit = maxRows + TEXT_READER_ROW_SLACK;
     const warnings: DatasetWarning[] = [];
     let workbook: XLSX.WorkBook;
     let encoding: string | undefined;
@@ -61,7 +67,11 @@ export class SheetJsWorkbookReader implements TabularReader {
     names.slice(0, options.limits.maxSheets).forEach((name, index) => {
       try {
         const hidden = Boolean(workbook.Workbook?.Sheets?.[index]?.Hidden);
-        tables.push(this.readSheet(name, workbook.Sheets[name], date1904, hidden, limit, options));
+        const table = this.readSheet(name, workbook.Sheets[name], date1904, hidden, limit, maxRows, options);
+        if (table.truncatedAtRows !== undefined && inMemoryCap) {
+          warnings.push({ code: WarningCode.TRUNCATED, severity: WarningSeverity.WARNING, table: name, message: `Định dạng ${format} được đọc toàn bộ trong RAM — tối đa ${maxRows.toLocaleString('en-US')} dòng (DATASET_MAX_ROWS_IN_MEMORY); lưu thành .xlsx hoặc .csv để đọc tới ${options.limits.maxRows.toLocaleString('en-US')} dòng` });
+        }
+        tables.push(table);
       } catch (err) {
         warnings.push({ code: WarningCode.SHEET_FAILED, severity: WarningSeverity.WARNING, table: name, message: `Không đọc được sheet "${name}": ${(err as Error).message}` });
       }
@@ -69,9 +79,9 @@ export class SheetJsWorkbookReader implements TabularReader {
     return { tables, warnings, ...(encoding ? { encoding, encodingConfidence } : {}) };
   }
 
-  private readSheet(name: string, sheet: XLSX.WorkSheet, date1904: boolean, hidden: boolean, limit: number, options: ReadOptions): RawTable {
+  private readSheet(name: string, sheet: XLSX.WorkSheet, date1904: boolean, hidden: boolean, limit: number, maxRows: number, options: ReadOptions): RawTable {
     const ref = sheet['!ref'];
-    if (!ref) return { name, rows: [] };
+    if (!ref) return { name, rows: rowsOf([]) };
     const range = XLSX.utils.decode_range(ref);
     const lastRow = Math.min(range.e.r, range.s.r + limit - 1);
     const lastCol = Math.min(range.e.c, range.s.c + options.limits.maxColumns);
@@ -110,12 +120,12 @@ export class SheetJsWorkbookReader implements TabularReader {
       }
     }
     return {
-      name, rows,
+      name, rows: rowsOf(rows),
       ...(formulas ? { formulaCells: formulas } : {}),
       ...(formulaWithoutValue ? { formulaWithoutValue } : {}),
       ...(merged ? { mergedCells: merged } : {}),
       ...(hidden ? { hidden } : {}),
-      ...(range.e.r - range.s.r + 1 > limit ? { truncatedAtRows: options.limits.maxRows } : {}),
+      ...(range.e.r - range.s.r + 1 > limit ? { truncatedAtRows: maxRows } : {}),
     };
   }
 

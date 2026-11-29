@@ -12,6 +12,8 @@ import type {
 } from '../interfaces/relations.interface';
 import { NUMERIC_TYPES } from '../stats/profiler';
 import { sampleIndices } from '../stats/statistics';
+import { asHandle, chunkValue } from '../ir/columnChunk';
+import type { TableHandle } from '../interfaces/dataset.interface';
 import { foldText } from '../values/textFold';
 import { buildDdl, buildErdPlantUml } from './schemaExport';
 
@@ -66,56 +68,65 @@ function primaryKeys(tables: RelationTable[], profiles: TableProfile[]): Primary
   return result.sort((a, b) => b.score - a.score);
 }
 
-function distinctValues(t: RelationTable, index: number, max: number): Set<string> | null {
+async function distinctValues(t: TableHandle, index: number, max: number): Promise<Set<string> | null> {
   const set = new Set<string>();
-  for (const row of t.table.rows) {
-    const value = row.v[index];
-    if (value === null) continue;
-    set.add(String(value));
-    if (set.size > max) return null;
+  let overflow = false;
+  for await (const chunk of t.chunks()) {
+    for (let r = 0; r < chunk.length; r++) {
+      const value = chunkValue(chunk, index, r);
+      if (value === null) continue;
+      set.add(String(value));
+      if (set.size > max) {
+        overflow = true;
+        break;
+      }
+    }
+    if (overflow) return null;
   }
   return set;
 }
 
-function foreignKeys(tables: RelationTable[], profiles: TableProfile[], pks: PrimaryKeyCandidate[], options: RelationOptions): ForeignKeyCandidate[] {
+async function foreignKeys(tables: RelationTable[], handles: TableHandle[], profiles: TableProfile[], pks: PrimaryKeyCandidate[], options: RelationOptions): Promise<ForeignKeyCandidate[]> {
   const bestPk = new Map<string, PrimaryKeyCandidate>();
   for (const pk of pks) if (pk.columns.length === 1 && !bestPk.has(pk.table)) bestPk.set(pk.table, pk);
   const cache = new Map<string, Set<string> | null>();
-  const values = (ti: number, ci: number) => {
+  const values = async (ti: number, ci: number) => {
     const key = `${ti}:${ci}`;
-    if (!cache.has(key)) cache.set(key, distinctValues(tables[ti], ci, options.maxDistinct));
+    if (!cache.has(key)) cache.set(key, await distinctValues(handles[ti], ci, options.maxDistinct));
     return cache.get(key)!;
   };
   const result: ForeignKeyCandidate[] = [];
-  tables.forEach((child, ci) => {
-    child.table.columns.forEach((column, colIndex) => {
-      if (!KEY_TYPES.has(column.type)) return;
+  for (const [ci, child] of tables.entries()) {
+    for (const [colIndex, column] of child.table.columns.entries()) {
+      if (!KEY_TYPES.has(column.type)) continue;
       const childProfile = profiles[ci].columns[colIndex];
-      if (childProfile.distinct < 2) return;
-      tables.forEach((parent, pi) => {
-        if (pi === ci) return;
+      if (childProfile.distinct < 2) continue;
+      for (const [pi, parent] of tables.entries()) {
+        if (pi === ci) continue;
         const pk = bestPk.get(parent.name);
-        if (!pk) return;
+        if (!pk) continue;
         const parentIndex = parent.table.columns.findIndex((c) => c.name === pk.columns[0]);
         const parentType = parent.table.columns[parentIndex].type;
         const affinity = nameAffinity(column.name, parent.name, pk.columns[0]);
         // Small integer columns (quantity 1–5) fall inside any integer id range: demand a name hint for integers.
-        if (affinity === 0 && (parentType === ColumnType.INTEGER || column.type === ColumnType.INTEGER)) return;
-        if (affinity === 0 && childProfile.distinct < 10) return;
-        const childValues = values(ci, colIndex);
-        const parentValues = values(pi, parentIndex);
-        if (!childValues || !parentValues) return;
+        if (affinity === 0 && (parentType === ColumnType.INTEGER || column.type === ColumnType.INTEGER)) continue;
+        if (affinity === 0 && childProfile.distinct < 10) continue;
+        const childValues = await values(ci, colIndex);
+        const parentValues = await values(pi, parentIndex);
+        if (!childValues || !parentValues) continue;
         let hits = 0;
         for (const value of childValues) if (parentValues.has(value)) hits++;
         const coverage = hits / childValues.size;
-        if (coverage < options.minCoverage) return;
+        if (coverage < options.minCoverage) continue;
         let orphanRows = 0;
         const orphanExamples: string[] = [];
-        for (const row of child.table.rows) {
-          const value = row.v[colIndex];
-          if (value === null || parentValues.has(String(value))) continue;
-          orphanRows++;
-          if (orphanExamples.length < EXAMPLE_VALUES && !orphanExamples.includes(String(value))) orphanExamples.push(String(value));
+        for await (const chunk of handles[ci].chunks()) {
+          for (let r = 0; r < chunk.length; r++) {
+            const value = chunkValue(chunk, colIndex, r);
+            if (value === null || parentValues.has(String(value))) continue;
+            orphanRows++;
+            if (orphanExamples.length < EXAMPLE_VALUES && !orphanExamples.includes(String(value))) orphanExamples.push(String(value));
+          }
         }
         const cardinality = childProfile.unique ? Cardinality.ONE_TO_ONE : Cardinality.ONE_TO_MANY;
         const score = Number(Math.min(1, coverage * 0.6 + affinity + (parentType === column.type ? 0.1 : 0)).toFixed(2));
@@ -124,9 +135,9 @@ function foreignKeys(tables: RelationTable[], profiles: TableProfile[], pks: Pri
           orphanRows, orphanExamples, cardinality, score,
           reason: `${(coverage * 100).toFixed(1)}% giá trị khác nhau của ${child.name}.${column.name} có trong khoá ${parent.name}.${pk.columns[0]}${affinity > 0 ? ', tên cột khớp' : ''}`,
         });
-      });
-    });
-  });
+      }
+    }
+  }
   // One parent per child column: keep the best.
   const best = new Map<string, ForeignKeyCandidate>();
   for (const fk of result.sort((a, b) => b.score - a.score)) {
@@ -136,15 +147,30 @@ function foreignKeys(tables: RelationTable[], profiles: TableProfile[], pks: Pri
   return [...best.values()];
 }
 
-function functionalDependencies(tables: RelationTable[], profiles: TableProfile[], options: RelationOptions): FunctionalDependency[] {
+async function functionalDependencies(tables: RelationTable[], handles: TableHandle[], profiles: TableProfile[], options: RelationOptions): Promise<FunctionalDependency[]> {
   const result: FunctionalDependency[] = [];
-  tables.forEach((t, ti) => {
-    const rows = t.table.rows;
-    if (rows.length < 4) return;
-    const sample = sampleIndices(rows.length, options.fdSampleRows, 1);
+  for (const [ti, t] of tables.entries()) {
+    const n = handles[ti].rowCount;
+    if (n < 4) continue;
+    const sample = sampleIndices(n, options.fdSampleRows, 1);
     const columns = profiles[ti].columns.slice(0, FD_MAX_COLUMNS);
+    // The sampled rows (≤ fdSampleRows × FD_MAX_COLUMNS values), read in one pass.
+    const rows: (string | null)[][] = [];
+    let k = 0;
+    let index = 0;
+    for await (const chunk of handles[ti].chunks()) {
+      for (let r = 0; r < chunk.length && k < sample.length; r++, index++) {
+        if (sample[k] !== index) continue;
+        k++;
+        rows.push(columns.map((_, c) => {
+          const value = chunkValue(chunk, c, r);
+          return value === null ? null : String(value);
+        }));
+      }
+      if (k >= sample.length) break;
+    }
     columns.forEach((determinant, a) => {
-      if (determinant.unique || determinant.distinct < 2 || determinant.distinct > rows.length * 0.5) return;
+      if (determinant.unique || determinant.distinct < 2 || determinant.distinct > n * 0.5) return;
       if (!KEY_TYPES.has(determinant.type)) return;
       columns.forEach((dependent, b) => {
         if (a === b || dependent.distinct < 2 || dependent.unique) return;
@@ -152,14 +178,13 @@ function functionalDependencies(tables: RelationTable[], profiles: TableProfile[
         if (dependent.distinct > determinant.distinct) return;
         const map = new Map<string, string>();
         let holds = true;
-        for (const i of sample) {
-          const x = rows[i].v[a];
-          const y = rows[i].v[b];
+        for (const row of rows) {
+          const x = row[a];
+          const y = row[b];
           if (x === null || y === null) continue;
-          const key = String(x);
-          const seen = map.get(key);
-          if (seen === undefined) map.set(key, String(y));
-          else if (seen !== String(y)) {
+          const seen = map.get(x);
+          if (seen === undefined) map.set(x, y);
+          else if (seen !== y) {
             holds = false;
             break;
           }
@@ -167,7 +192,7 @@ function functionalDependencies(tables: RelationTable[], profiles: TableProfile[
         if (holds && map.size >= 2 && map.size < sample.length) result.push({ table: t.name, determinant: determinant.name, dependent: dependent.name, support: map.size });
       });
     });
-  });
+  }
   return result.sort((a, b) => b.support - a.support).slice(0, MAX_FDS);
 }
 
@@ -192,9 +217,10 @@ function roles(tables: RelationTable[], profiles: TableProfile[], fks: ForeignKe
  * `minCoverage`), cardinality, functional dependencies on a sample, fact/dimension/bridge roles, then
  * deterministic ERD + DDL drafts for the agent to refine.
  */
-export function discoverRelations(tables: RelationTable[], profiles: TableProfile[], options: RelationOptions): RelationReport {
+export async function discoverRelations(tables: RelationTable[], profiles: TableProfile[], options: RelationOptions): Promise<RelationReport> {
+  const handles = tables.map((t) => asHandle(t.table));
   const pks = primaryKeys(tables, profiles);
-  const fks = foreignKeys(tables, profiles, pks, options);
+  const fks = await foreignKeys(tables, handles, profiles, pks, options);
   for (const fk of fks) {
     const parent = tables.find((t) => t.name === fk.toTable);
     const child = tables.find((t) => t.name === fk.fromTable);
@@ -203,7 +229,7 @@ export function discoverRelations(tables: RelationTable[], profiles: TableProfil
       if (childPk) fk.cardinality = Cardinality.ONE_TO_ONE;
     }
   }
-  const fds = functionalDependencies(tables, profiles, options);
+  const fds = await functionalDependencies(tables, handles, profiles, options);
   const guessed = roles(tables, profiles, fks);
   const primary = new Map<string, string[]>();
   for (const pk of pks) if (!primary.has(pk.table)) primary.set(pk.table, pk.columns);

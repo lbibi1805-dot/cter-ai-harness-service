@@ -1,5 +1,6 @@
 import {
   DEFAULT_DATASET_AGENT_MAX_TOOL_CALLS,
+  DEFAULT_DATASET_CACHE_MB,
   DEFAULT_DATASET_CHUNK_ROWS,
   DEFAULT_DATASET_INSPECT_CHARTS,
   DEFAULT_DATASET_LIMITS,
@@ -44,6 +45,7 @@ export function readDatasetConfig(): DatasetSettings {
       maxCellChars: positive('DATASET_MAX_CELL_CHARS', d.maxCellChars, 16, 1_000_000),
       maxCompressionRatio: positive('DATASET_MAX_COMPRESSION_RATIO', d.maxCompressionRatio, 2, 10_000),
       maxArchiveDepth: positive('DATASET_MAX_ARCHIVE_DEPTH', d.maxArchiveDepth, 1, 5),
+      maxRowsInMemory: positive('DATASET_MAX_ROWS_IN_MEMORY', d.maxRowsInMemory, 10, 10_000_000),
     },
     chunkRows: positive('DATASET_CHUNK_ROWS', DEFAULT_DATASET_CHUNK_ROWS, 100, 1_000_000),
     profileSampleRows: positive('DATASET_PROFILE_SAMPLE_ROWS', DEFAULT_DATASET_PROFILE_SAMPLE_ROWS, 100, 10_000_000),
@@ -56,5 +58,6 @@ export function readDatasetConfig(): DatasetSettings {
     maxConcurrentIngest: positive('DATASET_MAX_CONCURRENT_INGEST', DEFAULT_DATASET_MAX_CONCURRENT_INGEST, 1, 16),
     inspectCharts: positive('DATASET_INSPECT_CHARTS', DEFAULT_DATASET_INSPECT_CHARTS, 0, 10),
     agentMaxToolCalls: positive('DATASET_AGENT_MAX_TOOL_CALLS', DEFAULT_DATASET_AGENT_MAX_TOOL_CALLS, 1, 50),
+    cacheMb: positive('DATASET_CACHE_MB', DEFAULT_DATASET_CACHE_MB, 4, 4096),
   };
 }

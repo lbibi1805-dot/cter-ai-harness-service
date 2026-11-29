@@ -1,3 +1,36 @@
+# Thay đổi: Dataset theo luồng + IR dạng cột + truy vấn theo chunk, công tắc trên monitoring (30/11/2026)
+
+> Trạng thái: **chưa commit** · Sub-plan: `planning/planning-29112026-tabular-ingest-eda/06-streaming-columnar.md` (người dùng duyệt "lập sub plan xong làm luôn"; công tắc monitoring theo yêu cầu 30/11)
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | **IR dạng cột** (`domain/ir/columnChunk.ts`): số `Float64Array`, bool `Int8Array`, còn lại dictionary theo chunk + `Int32Array`; text gốc chỉ lưu thưa khi khác giá trị chuẩn | Chunk `ir/<thế hệ>/<bảng>/<n>.json.gz`, manifest `irVersion: 2` + `irGeneration`; dataset v1 (`*.jsonl.gz`) vẫn đọc được tới hết TTL |
+| 2 | **Ingest theo luồng** (`domain/ir/tableBuilder.ts`): 3 lượt trên nguồn — A cấu trúc (`StructureScanner`, vài byte/dòng), B kiểu (`ColumnTypeTally`, HyperLogLog khi > 2048 giá trị), C chuẩn hoá → chunk ghi R2 ngay | Cùng luật header/tiêu đề/nhiều bảng/dòng tổng/`_extra` như 29/11 (test cũ xanh nguyên) |
+| 3 | **Nguồn byte** (`infrastructure/byteSource.ts`): `.gz` và file trong `.zip` giải nén lại mỗi lượt (không giữ bản giải nén); bộ giải mã text theo luồng (iconv, TCVN3, VNI, NFC, CRLF không bị cắt giữa khúc) | `bz2` vẫn trong RAM, trần 100 MB |
+| 4 | **Reader**: CSV (csv-parse ghi từng khúc), JSON/JSONL (bộ quét tách bản ghi `jsonScanner.ts`), **XLSX tự đọc XML theo luồng** (`ooxml-stream`, thay exceljs: sharedStrings, styles ngày, merge, sheet ẩn, công thức cache, 1900/1904), Parquet theo lô 10k | SheetJS / Arrow vẫn trong RAM — trần `DATASET_MAX_ROWS_IN_MEMORY` |
+| 5 | **Profiler nhiều lượt trên chunk**: đếm/moment/ngày/độ dài chính xác trên mọi dòng; phân vị/distinct/tương quan trên mẫu seed cố định; trùng dòng + kiểm unique chính xác bằng `HashSet64` (16 byte/giá trị) | Bảng ≤ mẫu: số liệu y hệt bản 29/11 |
+| 6 | **Tool theo chunk**: aggregate cộng dồn theo nhóm (median/p90 > 100k giá trị/nhóm ⇒ mẫu, đánh dấu `approximate`), sample/chart 1–2 lượt, relations đọc theo chunk, join bảng phải ≤ 200k dòng; cache chunk LRU theo MB | |
+| 7 | **Công tắc monitoring**: `GET /api/dataset-admin/status` (RAM, ingest đang chạy, lần ingest gần nhất, heap đỉnh, cache) + `POST /api/dataset-admin/active {active}` — `ADMIN_TOKEN`; lưu R2 `datasets/_settings.json`, đọc lại khi khởi động. Tắt ⇒ `/api/datasets*` 503, chat/Canvas như `DATASET_ENABLED=false`, lệnh `/inspect…` trả 1 dòng giải thích | Monitoring: thẻ "Dữ liệu bảng" ở Control Center |
+| 8 | `scripts/bench-dataset-ingest.ts` (đo RAM/thời gian offline, storage đĩa tạm) | |
+
+**Biến môi trường** (đều có mặc định): đổi mặc định `DATASET_MAX_ROWS` **200000 → 1000000**, `DATASET_CHUNK_ROWS` **5000 → 50000**; mới `DATASET_MAX_ROWS_IN_MEMORY` (200000), `DATASET_CACHE_MB` (64). Không secret mới (`ADMIN_TOKEN` đã có).
+
+**Đo (30/11, offline, Node 24, `--max-old-space-size=200`)**:
+
+| Case | 29/11 (trước) | 30/11 (sau) |
+|---|---|---|
+| CSV 200k × 10 (13.9 MB) | ~6 s · IR ≈ 130 MB heap | 10.4 s · heap đỉnh 139 MB (gồm rác chưa GC) |
+| CSV 350k × 10 (24.4 MB) | ~10 s · ≈ 250 MB heap | 15.7 s · 119 MB |
+| CSV 1M × 10 (.gz 12.8 MB) | không chạy được trên 512 MB | 51.6 s · 134 MB; **vẫn xong với old-space 120 MB** (heap đỉnh 70 MB) |
+| XLSX 300k (40.7 MB) | exceljs: 100k dòng ≈ 100 MB | 24.3 s · 88 MB |
+| Tool (aggregate tháng + sample + histogram) 1M dòng | — | 7.8 s · 132 MB (cache 64 MB) |
+
+Đổi lại: ingest chậm hơn ~1.6× ở cỡ nhỏ (3 lượt parse thay cho 1). RAM đỉnh không còn tăng theo số dòng.
+
+**Kiểm thử**: thêm `tests/unit/modules/dataset/streaming.test.ts` (XLSX stream = SheetJS trên 8 fixture, bộ quét JSON với mọi điểm cắt, bộ giải mã theo luồng = giải mã nguyên file cho 22 encoding, sketch, độc lập cỡ chunk 1/7/50k, gzip 60k dòng, trần giải nén, công tắc); test cũ chạy với chunk 7 dòng (mọi bảng nhỏ đi qua nhánh nhiều chunk), cũng xanh với chunk 1 và 50 000. Toàn bộ suite **1292/1292** xanh; `tsc` / build / `prompts:check` đạt.
+
+---
+
 # Thay đổi: Ingest dữ liệu bảng (mọi encoding · mọi định dạng) → Inspect → EDA → Data modelling (29/11/2026)
 
 > Trạng thái: **chưa commit** · Plan: `planning/planning-29112026-tabular-ingest-eda` (P0–P5, Q1–Q10 duyệt theo đề xuất; Q9 hộp chọn file: tạm bỏ qua vấn đề cloak theo người dùng) · API: `docs/repositories/cter-ai-harness-service/API_DATASETS.md` (workspace) · Handoff: `planning/planning-29112026-tabular-ingest-eda/handoff/01-prod-rollout.md`

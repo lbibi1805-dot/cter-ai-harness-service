@@ -1,3 +1,4 @@
+import type { ChunkSource } from './chunk.interface';
 import type { ColumnType, DateOrder, NumberStyle, SourceFormat, WarningCode, WarningSeverity } from '../enums/dataset.enums';
 
 /** A cell as a reader produced it: typed when the format carries types (Excel, Parquet, JSON), else text. */
@@ -17,11 +18,18 @@ export interface DatasetWarning {
   examples?: string[];
 }
 
+/** Re-iterable rows of a reader table. */
+export type RowSource = () => AsyncIterable<RawCell[]>;
+
 /** One rectangular table straight from a reader, before header detection. */
 export interface RawTable {
   /** File stem, sheet name, JSON path or archive entry. */
   name: string;
-  rows: RawCell[][];
+  /**
+   * The rows, re-readable: every call parses the source again from the first row (06 §2.2 — ingest makes 3 passes
+   * and never holds the whole sheet). Counters below are filled by the reader during the first complete pass.
+   */
+  rows: RowSource;
   /** Formula cells read from their cached value. */
   formulaCells?: number;
   /** Formula cells without a cached value (read as null). */
@@ -65,13 +73,31 @@ export interface ColumnMeta {
   hasFormula?: boolean;
 }
 
+/** Everything about one IR table except its rows (06 §2.1). */
+export interface DatasetTableInfo {
+  name: string;
+  columns: ColumnMeta[];
+  rowCount: number;
+  /** Rows dropped because they were blank. */
+  emptyRows: number;
+  truncated: boolean;
+  /** Rows in the source when truncated (≥ rowCount). */
+  sourceRowCount?: number;
+  warnings: DatasetWarning[];
+}
+
+/** An IR table read chunk by chunk (R2 or memory): what the profiler and every tool run on. */
+export interface TableHandle extends DatasetTableInfo {
+  chunks: ChunkSource;
+}
+
 /** One stored row: the original text (`o`, what the user sees) and the normalised values (`v`, for computation). */
 export interface DatasetRow {
   o: (string | null)[];
   v: CellValue[];
 }
 
-/** A table after structure detection and type inference: the Dataset IR (02 §2). */
+/** A whole IR table in memory (tests, tiny tables): `handleOf()` turns it into a TableHandle. */
 export interface DatasetTable {
   name: string;
   columns: ColumnMeta[];
@@ -81,16 +107,6 @@ export interface DatasetTable {
   truncated: boolean;
   /** Rows in the source when truncated (≥ rows.length). */
   sourceRowCount?: number;
-  warnings: DatasetWarning[];
-}
-
-export interface StructuredTable {
-  name: string;
-  header: string[];
-  /** True when the header came from the file (detected or given by the format). */
-  hasHeader: boolean;
-  rows: RawCell[][];
-  emptyRows: number;
   warnings: DatasetWarning[];
 }
 
@@ -124,6 +140,12 @@ export interface DatasetManifest {
   conversations: string[];
   /** Histogram PNGs rendered for the Inspect report. */
   inspectCharts: string[];
+  /** 2 = column chunks (06); absent = v1 row chunks (29/11 datasets, still readable until their TTL). */
+  irVersion?: number;
+  /** `ir/<generation>/…` folder of the current chunks (a re-ingest writes a new one, then drops the old). */
+  irGeneration?: string;
+  /** Ingest cost (06 §2.4): duration and heap peak, for the monitoring card. */
+  ingestMs?: number;
 }
 
 export interface DatasetTableMeta {
@@ -131,9 +153,15 @@ export interface DatasetTableMeta {
   rowCount: number;
   columnCount: number;
   truncated: boolean;
-  /** IR chunk count: `ir/<tableIndex>/<n>.jsonl.gz`. */
+  /** IR chunk count: `ir/<tableIndex>/<n>.json.gz` (column chunks, irVersion 2) or `<n>.jsonl.gz` (rows, v1). */
   chunks: number;
   columns: ColumnMeta[];
+}
+
+/** Monitoring switch (06 §2.4), stored in R2 so a restart keeps it. */
+export interface DatasetRuntimeSettings {
+  active: boolean;
+  updatedAt: string;
 }
 
 /** One entry of a conversation's dataset list (R2 `datasets/_conversations/<key>.json`). */
@@ -161,4 +189,6 @@ export interface IngestLimits {
   maxCompressionRatio: number;
   /** Nesting depth of archives inside archives. */
   maxArchiveDepth: number;
+  /** Formats read in memory by their library (SheetJS, Arrow, bzip2): row cap (DATASET_MAX_ROWS_IN_MEMORY). */
+  maxRowsInMemory: number;
 }
