@@ -140,6 +140,25 @@ describe('DevicePushHub', () => {
     expect(socket.closed?.code).toBe(DeviceCloseCode.GOING_AWAY);
   });
 
+  it('switch off closes sockets 4503 and refuses hello / send / command until on', () => {
+    const { hub, events, connect } = setup();
+    const socket = connect();
+    const changes: boolean[] = [];
+    hub.onActiveChange((a) => changes.push(a));
+    hub.setActive(false);
+    expect(socket.closed?.code).toBe(DeviceCloseCode.DISABLED);
+    expect(hub.onlineCount).toBe(0);
+    expect(connect().closed?.code).toBe(DeviceCloseCode.DISABLED);
+    expect(() => hub.send('sim-01', { text: 'x' })).toThrow(/switched off/);
+    expect(() => hub.command('sim-01', DeviceCommandName.REDRAW)).toThrow(/switched off/);
+    hub.setActive(false); // no-op
+    hub.setActive(true);
+    expect(connect().isOpen).toBe(true);
+    expect(changes).toEqual([false, true]);
+    expect(hub.switchedAt).not.toBeNull();
+    expect(types(events)).toEqual(expect.arrayContaining([DeviceEventType.PUSH_DISABLED, DeviceEventType.PUSH_ENABLED]));
+  });
+
   it('the event ring keeps only the newest events', () => {
     const bus = new DeviceEventBus(3);
     for (let i = 0; i < 5; i++) bus.emit(DeviceEventType.STATUS, 'sim-01');

@@ -24,6 +24,8 @@ export enum DeviceCloseCode {
   BLOCKED = 4003,
   AUTH_FAILED = 4401,
   REPLACED = 4409,
+  /** Admin turned device push off on monitoring: wait long before retrying. */
+  DISABLED = 4503,
 }
 
 /** Commands an admin can push to a device (`cmd` frame). */
@@ -59,4 +61,6 @@ export enum DeviceEventType {
   MESSAGE_EXPIRED = 'message.expired',
   MESSAGE_DROPPED = 'message.dropped',
   COMMAND_SENT = 'command.sent',
+  PUSH_ENABLED = 'push.enabled',
+  PUSH_DISABLED = 'push.disabled',
 }

@@ -44,7 +44,13 @@ export class DeviceGateway implements UpgradeHandler {
     private readonly hub: DevicePushHub | null,
     private readonly events: DeviceEventBus | null,
     private readonly settings: DeviceGatewaySettings,
-  ) {}
+  ) {
+    // Monitoring switch: off stops the ping timer at once; on restarts it if sockets are open.
+    hub?.onActiveChange((active) => {
+      if (!active) this.stopHeartbeat();
+      else if (this.deviceServer.clients.size + this.adminServer.clients.size > 0) this.startHeartbeat();
+    });
+  }
 
   matches(pathname: string): boolean {
     return pathname === DevicePushPath.DEVICE_SOCKET || pathname === DevicePushPath.ADMIN_SOCKET;
@@ -68,8 +74,7 @@ export class DeviceGateway implements UpgradeHandler {
 
   /** 1001 to everyone, then cut what did not close in time. */
   close(): void {
-    if (this.heartbeat) clearInterval(this.heartbeat);
-    this.heartbeat = null;
+    this.stopHeartbeat();
     this.hub?.shutdown();
     const all = [...this.deviceServer.clients, ...this.adminServer.clients];
     for (const ws of all) ws.close(DeviceCloseCode.GOING_AWAY, 'server restart');
@@ -150,9 +155,19 @@ export class DeviceGateway implements UpgradeHandler {
     ws.on('error', () => undefined);
   }
 
+  private stopHeartbeat(): void {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
+  }
+
+  /** Whether the ping timer runs (tests). */
+  get heartbeatActive(): boolean {
+    return this.heartbeat !== null;
+  }
+
   /** RFC 6455 ping every heartbeatSec; a socket that missed the previous pong is cut. Also expires mailboxes. */
   private startHeartbeat(): void {
-    if (this.heartbeat) return;
+    if (this.heartbeat || !this.hub?.active) return;
     this.heartbeat = setInterval(() => {
       for (const ws of [...this.deviceServer.clients, ...this.adminServer.clients]) {
         if (this.alive.get(ws) === false) {

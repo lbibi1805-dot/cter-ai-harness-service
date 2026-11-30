@@ -5,6 +5,8 @@ export enum DevicePushPath {
   DEVICES = '/api/devices',
   DEVICE_PREFIX = '/api/devices/',
   EVENTS = '/api/devices/events',
+  /** Monitoring on/off switch. */
+  SWITCH = '/api/devices/switch',
 }
 
 /** Last path segment of `/api/devices/:id/<action>`. */

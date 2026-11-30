@@ -12,10 +12,11 @@
 | 6 | **REST admin** (Bearer `ADMIN_TOKEN`): `GET /api/devices`, `GET /api/devices/events?limit=`, `POST /api/devices/:id/messages` (202), `/disconnect`, `/block`, `/unblock`, `/commands` (409 khi offline) | Thiếu `DEVICE_PUSH_TOKENS` → mọi route 503, upgrade 503 |
 | 7 | Config reader `devicePushConfig.reader.ts` + `/api/config` hiện `DEVICE_PUSH_ENABLED`, `DEVICE_PUSH_DEVICES` (chỉ id), các giới hạn — **không** bao giờ hiện token | `render.yaml`, `.env.example` |
 | 8 | Dependency mới: `ws@8.21.3` (pin chính xác, vốn đã có trong lock qua puppeteer), dev `@types/ws@8.18.1` | |
+| 9 | **Công tắc bật/tắt trên monitoring**: `GET/POST /api/devices/switch {active}` (Bearer). Tắt ⇒ đóng mọi socket đồng hồ mã **4503** (firmware chờ 5 phút), từ chối `hello` mới (4503), dừng timer ping, `messages`/`commands` trả 503; event `push.disabled` / `push.enabled`. Trạng thái trong RAM, restart ⇒ bật lại | Thẻ "Đẩy tin Watchy" ở tab Watchy + Control Center |
 
 **Biến môi trường mới**: `DEVICE_PUSH_TOKENS` (**secret**, công tắc; `deviceId:token,…`, token ≥ 32 ký tự), `DEVICE_PUSH_HEARTBEAT_SEC` (120), `DEVICE_PUSH_HELLO_TIMEOUT_MS` (5000), `DEVICE_PUSH_MAILBOX_SIZE` (20), `DEVICE_PUSH_MESSAGE_TTL_SEC` (3600), `DEVICE_PUSH_MAX_TEXT_BYTES` (512), `DEVICE_PUSH_ADMIN_LOG_SIZE` (200).
 
-**Kiểm thử**: `tests/unit/modules/device-push/` — domain (5), hub với fake socket + fake clock (10: replay, epoch, 4409, kick/block/unblock, TTL, mailbox đầy, command, shutdown), socket thật trên port 0 (6: AC1–AC7, frame quá cỡ, path lạ, REST không token). 21/21 xanh; `tsc` đạt. Full suite: 130/133 file xanh khi chạy song song — 3 test dataset (có từ trước, không liên quan) timeout 5 s khi máy bận, chạy riêng 40/40 xanh. Smoke với `.env` dev thật: hello → welcome → msg → ack.
+**Kiểm thử**: `tests/unit/modules/device-push/` — domain (5), hub với fake socket + fake clock (10: replay, epoch, 4409, kick/block/unblock, TTL, mailbox đầy, command, shutdown), socket thật trên port 0 (6: AC1–AC7, frame quá cỡ, path lạ, REST không token). 23/23 xanh; `tsc` đạt. Full suite: 130/133 file xanh khi chạy song song — 3 test dataset (có từ trước, không liên quan) timeout 5 s khi máy bận, chạy riêng 40/40 xanh. Smoke với `.env` dev thật: hello → welcome → msg → ack.
 
 ---
 # Thay đổi: Dataset theo luồng + IR dạng cột + truy vấn theo chunk, công tắc trên monitoring (30/11/2026)

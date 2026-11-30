@@ -7,7 +7,7 @@ import type { DeviceEventBus } from '../application/deviceEventBus';
 import type { DevicePushHub } from '../application/devicePushHub';
 import { DeviceCommandName, DEVICE_ID_PATTERN } from '../domain';
 import { DEVICE_PUSH_DEFAULT_EVENTS_LIMIT, DEVICE_PUSH_JSON_BODY_LIMIT } from './constants/devicePush.constants';
-import type { DeviceActionResponse, DeviceCommandRequest, DeviceEventsResponse, DeviceListResponse } from './dto/devicePush.dto';
+import type { DeviceActionResponse, DeviceCommandRequest, DeviceEventsResponse, DeviceListResponse, DeviceSwitchRequest, DeviceSwitchResponse } from './dto/devicePush.dto';
 
 const COMMANDS = new Set<string>(Object.values(DeviceCommandName));
 
@@ -19,7 +19,27 @@ export class DevicePushController {
   constructor(
     private readonly hub: DevicePushHub | null,
     private readonly events: DeviceEventBus | null,
+    private readonly heartbeatSec: number,
   ) {}
+
+  /** `GET /api/devices/switch` — RAM only, safe to poll. */
+  switchStatus = async (ctx: RouteContext): Promise<void> => {
+    sendJson(ctx.res, HttpStatus.OK, this.switchBody(this.enabled()));
+  };
+
+  /** `POST /api/devices/switch` `{ active }` — off closes every device socket (4503) and stops the ping timer. */
+  setSwitch = async (ctx: RouteContext): Promise<void> => {
+    const hub = this.enabled();
+    const body = (await readJsonBody(ctx.req, DEVICE_PUSH_JSON_BODY_LIMIT)) as Partial<DeviceSwitchRequest> | null;
+    const active = body && typeof body === 'object' ? body.active : undefined;
+    if (typeof active !== 'boolean') throw new ValidationError('active must be true or false');
+    hub.setActive(active);
+    sendJson(ctx.res, HttpStatus.OK, this.switchBody(hub));
+  };
+
+  private switchBody(hub: DevicePushHub): DeviceSwitchResponse {
+    return { active: hub.active, switchedAt: hub.switchedAt, devices: hub.deviceCount, online: hub.onlineCount, heartbeatSec: this.heartbeatSec };
+  }
 
   /** `GET /api/devices` */
   list = async (ctx: RouteContext): Promise<void> => {
