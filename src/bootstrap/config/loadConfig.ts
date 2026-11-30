@@ -19,6 +19,7 @@ import { readContextConfig } from './readers/contextConfig.reader';
 import { readEssayConfig } from './readers/essayConfig.reader';
 import { readAnswerConfig } from './readers/answerConfig.reader';
 import { readDatasetConfig } from './readers/datasetConfig.reader';
+import { readDevicePushConfig } from './readers/devicePushConfig.reader';
 import { DEFAULT_HISTORY_ASSISTANT_TURN_MAX_CHARS } from '../../modules/ai';
 import { DEFAULT_AGENT_BUDGET } from '../../modules/agent/domain/constants/agentBudget.constants';
 import { DEFAULT_DIAGRAM_CONNECTIVITY_CHECK } from '../../modules/c4';
@@ -75,6 +76,7 @@ export function loadConfig(): AppConfig {
     capture: readCaptureConfig(storage),
     starlinguide: readStarlinguideConfig(),
     dataset,
+    devicePush: readDevicePushConfig(),
     context: readContextConfig(),
     essay: readEssayConfig(),
     answers: readAnswerConfig(),

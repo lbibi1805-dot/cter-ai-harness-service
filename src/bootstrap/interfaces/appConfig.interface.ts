@@ -14,6 +14,7 @@ import type { ObjectStorageSettings } from '../../shared/storage';
 import type { CaptureSettings } from '../../modules/capture';
 import type { StarlinguideSettings } from '../../modules/starlinguide';
 import type { DatasetSettings } from '../../modules/dataset';
+import type { DevicePushSettings } from '../../modules/device-push';
 import type { AIProvider } from '../../modules/ai';
 import type { AuxTimeouts, ContextSettings } from '../../modules/context';
 import type { AnswerCompletenessSettings, ChatLimits } from '../../modules/chat';
@@ -97,6 +98,8 @@ export interface AppConfig {
   starlinguide?: StarlinguideSettings;
   /** DATASET_* (planning-29112026-tabular-ingest-eda): tabular ingest / Inspect / EDA / modelling; off by default. */
   dataset?: DatasetSettings;
+  /** DEVICE_PUSH_* (planning-30112026-watchy-socket-push): `/ws/device`, `/ws/admin`, `/api/devices*`; absent / no tokens = off. */
+  devicePush?: DevicePushSettings;
   context: ContextAppConfig;
   /** ESSAY_* (note 15): Essay Mode on /api/chat. */
   essay: EssaySettings;

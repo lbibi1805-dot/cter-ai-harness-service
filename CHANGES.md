@@ -1,3 +1,23 @@
+# Thay đổi: Harness → Watchy push qua WebSocket (`/ws/device`, `/ws/admin`, `/api/devices*`) (30/11/2026)
+
+> Trạng thái: **chưa commit** · Plan: `planning/planning-30112026-watchy-socket-push/` (P1 + P2 + P4 code; P3 dev Render và đo pin P0b/AC12 còn chờ thiết bị/người dùng)
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | **Module mới `src/modules/device-push`** (DDD): domain (frame parser, `toDeviceAscii`, token parser + so sánh constant-time), application (`DevicePushHub` — session/mailbox/seq theo device, `DeviceEventBus` — ring live log), infrastructure (`WsSocketAdapter`), presentation (`DeviceGateway`, controller, routes) | Toàn bộ trong RAM, **không** import Neon/R2/Pinecone. Chỉ chạy 1 instance |
+| 2 | **`HttpServer` nhận `UpgradeHandler[]`** (`shared/http/interfaces/upgrade.interface.ts`): `server.on('upgrade')` → handler đầu tiên khớp path; path khác bị `destroy`. `close()` đóng socket WS trước | Tham số thứ 4, tuỳ chọn → caller cũ không đổi |
+| 3 | **`wss /ws/device`**: frame đầu `hello {deviceId, token, lastSeq, epoch?, fw, batt, rssi}` trong `DEVICE_PUSH_HELLO_TIMEOUT_MS`, sai → close 4401. `welcome {serverTime, heartbeatSec, replay, epoch}` rồi replay mailbox. `msg {seq,id,text,textAscii,ttlSec,vibrate}` → `ack {seq}` (ack cộng dồn). `status`, `bye`, `cmd {sleep|redraw}`. Server gửi `closing {code}` ngay trước mọi lần đóng chủ động (thư viện firmware không thấy mã close) | Close: 4001 kick · 4003 block · 4401 auth · 4409 bị thay · 1001 restart. Frame vào > 1 KB bị `ws` đóng 1009. Ping RFC 6455 mỗi `heartbeatSec`, mất pong → cắt |
+| 4 | **`epoch`** (id lần boot hub): `lastSeq` trong `hello` chỉ được tính là đã ack khi cùng epoch — sau restart seq đếm lại từ 1 | Không có trong 02 §2 bản đầu; thêm khi implement |
+| 5 | **`wss /ws/admin`**: frame đầu `auth {token: ADMIN_TOKEN}` → `ready {epoch, devices, events}` rồi `event {…}` liên tục. Fail-closed: không đặt `ADMIN_TOKEN` thì 503 | Tối đa 8 socket admin |
+| 6 | **REST admin** (Bearer `ADMIN_TOKEN`): `GET /api/devices`, `GET /api/devices/events?limit=`, `POST /api/devices/:id/messages` (202), `/disconnect`, `/block`, `/unblock`, `/commands` (409 khi offline) | Thiếu `DEVICE_PUSH_TOKENS` → mọi route 503, upgrade 503 |
+| 7 | Config reader `devicePushConfig.reader.ts` + `/api/config` hiện `DEVICE_PUSH_ENABLED`, `DEVICE_PUSH_DEVICES` (chỉ id), các giới hạn — **không** bao giờ hiện token | `render.yaml`, `.env.example` |
+| 8 | Dependency mới: `ws@8.21.3` (pin chính xác, vốn đã có trong lock qua puppeteer), dev `@types/ws@8.18.1` | |
+
+**Biến môi trường mới**: `DEVICE_PUSH_TOKENS` (**secret**, công tắc; `deviceId:token,…`, token ≥ 32 ký tự), `DEVICE_PUSH_HEARTBEAT_SEC` (120), `DEVICE_PUSH_HELLO_TIMEOUT_MS` (5000), `DEVICE_PUSH_MAILBOX_SIZE` (20), `DEVICE_PUSH_MESSAGE_TTL_SEC` (3600), `DEVICE_PUSH_MAX_TEXT_BYTES` (512), `DEVICE_PUSH_ADMIN_LOG_SIZE` (200).
+
+**Kiểm thử**: `tests/unit/modules/device-push/` — domain (5), hub với fake socket + fake clock (10: replay, epoch, 4409, kick/block/unblock, TTL, mailbox đầy, command, shutdown), socket thật trên port 0 (6: AC1–AC7, frame quá cỡ, path lạ, REST không token). 21/21 xanh; `tsc` đạt. Full suite: 130/133 file xanh khi chạy song song — 3 test dataset (có từ trước, không liên quan) timeout 5 s khi máy bận, chạy riêng 40/40 xanh. Smoke với `.env` dev thật: hello → welcome → msg → ack.
+
+---
 # Thay đổi: Dataset theo luồng + IR dạng cột + truy vấn theo chunk, công tắc trên monitoring (30/11/2026)
 
 > Trạng thái: **chưa commit** · Sub-plan: `planning/planning-29112026-tabular-ingest-eda/06-streaming-columnar.md` (người dùng duyệt "lập sub plan xong làm luôn"; công tắc monitoring theo yêu cầu 30/11)
@@ -33,7 +53,7 @@
 
 # Thay đổi: Ingest dữ liệu bảng (mọi encoding · mọi định dạng) → Inspect → EDA → Data modelling (29/11/2026)
 
-> Trạng thái: **chưa commit** · Plan: `planning/planning-29112026-tabular-ingest-eda` (P0–P5, Q1–Q10 duyệt theo đề xuất; Q9 hộp chọn file: tạm bỏ qua vấn đề cloak theo người dùng) · API: `docs/repositories/cter-ai-harness-service/API_DATASETS.md` (workspace) · Handoff: `planning/planning-29112026-tabular-ingest-eda/handoff/01-prod-rollout.md`
+> Trạng thái: **chưa commit** · Plan: `planning/planning-29112026-tabular-ingest-eda` (P0–P5, Q1–Q10 duyệt theo đề xuất; Q9 hộp chọn file: defer 29/11 → cloak 30/11, xem `planning/planning-30112026-file-dialog-cloak/00-index.md`) · API: `docs/repositories/cter-ai-harness-service/API_DATASETS.md` (workspace) · Handoff: `planning/planning-29112026-tabular-ingest-eda/handoff/01-prod-rollout.md`
 
 | # | Thay đổi | Ghi chú |
 |---|---|---|

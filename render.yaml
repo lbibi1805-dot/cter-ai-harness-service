@@ -116,6 +116,15 @@ services:
         sync: false
       - key: STARLINGUIDE_EMAILS         # comma-separated, 1–20, exact case; personal data
         sync: false
+      # ── Harness → Watchy push qua WebSocket (planning-30112026-watchy-socket-push): RAM only, 1 instance. Unset = off. ──
+      - key: DEVICE_PUSH_TOKENS          # secret: deviceId:token,… (token ≥ 32 ký tự), khác dev
+        sync: false
+      - key: DEVICE_PUSH_HEARTBEAT_SEC
+        value: 120
+      - key: DEVICE_PUSH_MAILBOX_SIZE
+        value: 20
+      - key: DEVICE_PUSH_MESSAGE_TTL_SEC
+        value: 3600
       # ── Operations ──
       - key: POLL_INTERVAL_MS
         value: 30000

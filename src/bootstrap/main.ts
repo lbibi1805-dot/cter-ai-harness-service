@@ -18,6 +18,8 @@ import { createRoutingModule } from '../modules/routing';
 import { createCaptureModule, type CaptureService } from '../modules/capture';
 import { DEFAULT_DATASET_LIMITS, createDatasetModule } from '../modules/dataset';
 import { readDatasetConfig } from './config/readers/datasetConfig.reader';
+import { readDevicePushConfig } from './config/readers/devicePushConfig.reader';
+import { createDevicePushModule } from '../modules/device-push';
 import { STARLINGUIDE_SHUTDOWN_GRACE_MS, createStarlinguideForwarder, createStarlinguideRouter } from '../modules/starlinguide';
 import { createObjectStorage } from '../shared/storage';
 import { Router } from '../shared/http/router';
@@ -218,8 +220,16 @@ export async function main(): Promise<void> {
     ? createStarlinguideRouter(starlinguide, captureService, { apiKey: config.capture?.apiKey, adminToken: config.http.adminToken })
     : null;
 
+  // Harness → Watchy push (planning-30112026-watchy-socket-push): WebSocket hub in RAM, never Neon / R2 / Pinecone.
+  const devicePush = createDevicePushModule(config.devicePush ?? readDevicePushConfig(), { adminToken: config.http.adminToken });
+
   // 7. Start: the API first so the host (Render) detects the open port right away
-  const server = new HttpServer(config.http.port, [vault.router, polling.router, chat.router, datasets.router, datasets.adminRouter, conversations.router, retrieveRouter, c4.router, ops.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])], config.http.corsOrigins);
+  const server = new HttpServer(
+    config.http.port,
+    [vault.router, polling.router, chat.router, datasets.router, datasets.adminRouter, conversations.router, retrieveRouter, c4.router, ops.router, devicePush.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])],
+    config.http.corsOrigins,
+    [devicePush.gateway],
+  );
   logger.startup(config.accounts.length, config.polling.intervalMs);
   await server.start();
   // Polling starts on boot so a redeploy never leaves it silently stopped; POLL_AUTOSTART=false waits for GET /start.
@@ -233,6 +243,8 @@ export async function main(): Promise<void> {
   // Poll cursors live in RAM (Neon must sleep): persist them before the host stops the process.
   for (const signal of SHUTDOWN_SIGNALS) {
     process.once(signal, () => void Promise.allSettled([
+      // Close 1001 first: watches back off and reconnect after the redeploy.
+      Promise.resolve(devicePush.gateway.close()),
       polling.shutdown(),
       starlinguide?.shutdown(STARLINGUIDE_SHUTDOWN_GRACE_MS),
     ]).finally(() => process.exit(0)));
