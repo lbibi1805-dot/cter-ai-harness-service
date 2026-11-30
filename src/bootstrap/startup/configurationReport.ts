@@ -147,6 +147,15 @@ const PUBLIC_CONFIG_ENTRIES: readonly PublicConfigEntry[] = [
   ['STARLINGUIDE_EMAIL_COUNT', (c) => c.starlinguide?.emails.length],
   ['STARLINGUIDE_FLUSH_DELAY_MS', (c) => c.starlinguide?.flushDelayMs],
   ['STARLINGUIDE_TIMEOUT_MS', (c) => c.starlinguide?.timeoutMs],
+  // Harness → Watchy push (/ws/device, /ws/admin, /api/devices; planning-30112026-watchy-socket-push); never the tokens
+  ['DEVICE_PUSH_ENABLED', (c) => (c.devicePush ? c.devicePush.tokens.size > 0 : undefined)],
+  ['DEVICE_PUSH_DEVICES', (c) => (c.devicePush ? [...c.devicePush.tokens.keys()].join(',') : undefined)],
+  ['DEVICE_PUSH_HEARTBEAT_SEC', (c) => c.devicePush?.heartbeatSec],
+  ['DEVICE_PUSH_HELLO_TIMEOUT_MS', (c) => c.devicePush?.helloTimeoutMs],
+  ['DEVICE_PUSH_MAILBOX_SIZE', (c) => c.devicePush?.mailboxSize],
+  ['DEVICE_PUSH_MESSAGE_TTL_SEC', (c) => c.devicePush?.messageTtlSec],
+  ['DEVICE_PUSH_MAX_TEXT_BYTES', (c) => c.devicePush?.maxTextBytes],
+  ['DEVICE_PUSH_ADMIN_LOG_SIZE', (c) => c.devicePush?.adminLogSize],
   // Polling and heartbeat
   ['POLL_INTERVAL_MS', (c) => c.polling?.intervalMs],
   ['POLL_AUTOSTART', (c) => c.polling?.autostart],

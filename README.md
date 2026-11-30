@@ -36,6 +36,7 @@ Canvas File Helper là một daemon Node.js/TypeScript chạy nền để tự �
 - Gửi email thông báo cho các tài khoản Canvas khi polling được bật hoặc tạm dừng qua API.
 - Log rõ từng bước: fetch, validate, download, extract, AI, upload, retry, failed.
 - (29/11) **Dữ liệu bảng**: đọc CSV/Excel/ODS/JSON/Parquet/Arrow/zip… ở mọi encoding (kể cả TCVN3/VNI), `/inspect` (profile do code tính, không tốn AI), `/eda` (phân tích + biểu đồ + cell Python gợi ý), `/model` (khoá, quan hệ, ERD, DDL) — bật bằng `DATASET_ENABLED`, xem `API_DATASETS`.
+- (30/11) **Đẩy message xuống Watchy qua WebSocket**: `wss /ws/device` (đồng hồ / simulator), `wss /ws/admin` (live log monitoring), REST `/api/devices*` (gửi, kick, block, lệnh `sleep`) — mailbox trong RAM, không chạm DB; bật bằng `DEVICE_PUSH_TOKENS`, xem `API_DEVICES`.
 
 ## Luồng chạy
 
@@ -513,6 +514,7 @@ src/modules/polling/         scheduler, cursor, /start /stop
 src/modules/document/        Markdown + Mermaid + KaTeX → PDF (Chromium)
 src/modules/notification/    email Gmail
 src/modules/ops/             /, /health, /api/logs, /api/ai-usage, /api/cron, /docs
+src/modules/device-push/      harness → Watchy: /ws/device, /ws/admin, /api/devices (RAM, không DB)
 tests/{unit,e2e,load,support}  test tách riêng khỏi src
 ```
 
