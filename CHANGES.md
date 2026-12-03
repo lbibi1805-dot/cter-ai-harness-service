@@ -1,3 +1,16 @@
+# Thay đổi: Lưu file dữ liệu gửi kèm câu hỏi trên user message (`messages.attachments`, migration 012) (01/12/2026)
+
+> Trạng thái: **chưa commit** · Không có plan riêng (yêu cầu trực tiếp 01/12) · Không env mới
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | Migration **`012_message_attachments.sql`**: `messages.attachments JSONB` (nullable) | SchemaGuard tự áp lúc khởi động; chỉ thêm cột, code cũ chạy được trên schema mới |
+| 2 | `POST /api/chat` có `datasetIds` ⇒ user message lưu `[{kind:"dataset", name, datasetId, tables, rows}]` (chỉ các id **của request này**, theo thứ tự, bỏ id trùng/không còn) | `chat/application/helpers/chatAttachments.helper.ts` → `ChatTurnOutcome.userAttachments` → `TurnRecordInput.userAttachments` → `NewMessage.attachments` |
+| 3 | `GET /api/conversations/:id` và `/messages` trả thêm `messages[].attachments` (`null` với tin khác) | Cloak vẽ lại chip file trong bubble khi mở hội thoại từ lịch sử |
+| 4 | **Chỉ để hiển thị:** context assembler **không** đọc cột này, prompt và `prompt_version` không đổi | Model vẫn thấy dataset qua module dataset như trước |
+
+Test: `tests/unit/modules/context/messageAttachments.test.ts` (helper + lượt chat thật trên PGlite **và** in-memory store → `ConversationService.get`). Toàn bộ suite: 1316/1318 pass; 2 test dataset (`queryModel` DDL trên PGlite, `.csv.gz` 60k dòng) timeout khi chạy song song toàn bộ suite, chạy riêng thì 38/38 pass — không liên quan thay đổi này.
+
 # Thay đổi: Harness → Watchy push qua WebSocket (`/ws/device`, `/ws/admin`, `/api/devices*`) (30/11/2026)
 
 > Trạng thái: **chưa commit** · Plan: `planning/planning-30112026-watchy-socket-push/` (P1 + P2 + P4 code; P3 dev Render và đo pin P0b/AC12 còn chờ thiết bị/người dùng)

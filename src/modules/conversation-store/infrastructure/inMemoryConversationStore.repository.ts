@@ -68,6 +68,7 @@ export class InMemoryConversationStore implements ConversationStore {
         // Same rule as the SQL store: a reply link only to a message of this conversation.
         ...(m.replyToMessageId && c.messages.some((x) => x.id === m.replyToMessageId) ? { replyToMessageId: m.replyToMessageId } : {}),
         contextMode: m.contextMode ?? ContextMode.FULL, contextManifest: m.contextManifest ?? null,
+        attachments: m.attachments?.length ? m.attachments : null,
         createdAt: this.now().toISOString(),
       });
     }

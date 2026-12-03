@@ -27,6 +27,12 @@ export enum ArtifactKind {
   CODE_FILE = 'code_file',
 }
 
+/** Kind of a file sent with a user message (`messages.attachments`, migration 012 — display only). */
+export enum MessageAttachmentKind {
+  /** A data file ingested by `POST /api/datasets` (planning-29112026-tabular-ingest-eda). */
+  DATASET = 'dataset',
+}
+
 /**
  * Which context a question was answered with (`messages.context_mode`, migration 010 — planning 22/11 context v2 03).
  * Owned here (not in the context module) because it is a persisted message attribute and the store sits below context.
