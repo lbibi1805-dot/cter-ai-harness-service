@@ -158,6 +158,38 @@ describe('device push over real sockets', () => {
     expect(reasons).toEqual(expect.arrayContaining(['bad_token', 'hello_timeout', 'first_frame_not_hello', 'admin_auth']));
   });
 
+  it('monitoring switch: off closes devices 4503, refuses hello, stops pings, send 503; on restores (switch)', async () => {
+    const { http, ws, module } = await start(settings({ 'sim-01': DEVICE_TOKEN }));
+    const gateway = module.gateway as unknown as { heartbeatActive: boolean };
+    const device = open(`${ws}/ws/device`);
+    await device.opened;
+    device.send({ type: 'hello', deviceId: 'sim-01', token: DEVICE_TOKEN, lastSeq: 0 });
+    await device.waitFor((f) => f.type === 'welcome');
+    expect(gateway.heartbeatActive).toBe(true);
+    expect((await api(http, '/api/devices/switch')).body).toMatchObject({ active: true, devices: 1, online: 1 });
+
+    const off = await api(http, '/api/devices/switch', { method: 'POST', body: JSON.stringify({ active: false }) });
+    expect(off.body).toMatchObject({ active: false, online: 0 });
+    expect((await device.closed).code).toBe(4503);
+    expect(device.frames.at(-1)).toMatchObject({ type: 'closing', code: 4503 });
+    expect(gateway.heartbeatActive).toBe(false);
+    expect((await api(http, '/api/devices/sim-01/messages', { method: 'POST', body: '{"text":"x"}' })).status).toBe(503);
+
+    const again = open(`${ws}/ws/device`);
+    await again.opened;
+    again.send({ type: 'hello', deviceId: 'sim-01', token: DEVICE_TOKEN, lastSeq: 0 });
+    expect((await again.closed).code).toBe(4503);
+    expect(gateway.heartbeatActive).toBe(false);
+
+    expect((await api(http, '/api/devices/switch', { method: 'POST', body: JSON.stringify({ active: true }) })).body.active).toBe(true);
+    const back = open(`${ws}/ws/device`);
+    await back.opened;
+    back.send({ type: 'hello', deviceId: 'sim-01', token: DEVICE_TOKEN, lastSeq: 0 });
+    await back.waitFor((f) => f.type === 'welcome');
+    expect(gateway.heartbeatActive).toBe(true);
+    expect((await api(http, '/api/devices/switch', { method: 'POST', body: '{"active":"no"}' })).status).toBe(400);
+  });
+
   it('oversized inbound frames are rejected by the socket layer', async () => {
     const { ws } = await start(settings({ 'sim-01': DEVICE_TOKEN }));
     const device = open(`${ws}/ws/device`);

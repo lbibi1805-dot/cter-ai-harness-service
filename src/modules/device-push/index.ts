@@ -27,7 +27,7 @@ export function createDevicePushModule(settings: DevicePushSettings, deps: Devic
   if (hub) logger.info(`[device-push] enabled · ${hub.deviceCount} device(s) · heartbeat ${settings.heartbeatSec}s${deps.adminToken ? '' : ' · ADMIN_TOKEN unset: /ws/admin refused'}`);
   else logger.info('[device-push] DEVICE_PUSH_TOKENS not set — /ws/device and /api/devices disabled');
   const gateway = new DeviceGateway(hub, events, { helloTimeoutMs: settings.helloTimeoutMs, heartbeatSec: settings.heartbeatSec, adminToken: deps.adminToken });
-  const router = new Router(createDevicePushRoutes(new DevicePushController(hub, events)), deps.adminToken);
+  const router = new Router(createDevicePushRoutes(new DevicePushController(hub, events, settings.heartbeatSec)), deps.adminToken);
   return { hub, events, router, gateway };
 }
 

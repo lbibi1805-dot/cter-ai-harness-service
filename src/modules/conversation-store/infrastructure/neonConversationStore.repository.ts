@@ -106,15 +106,15 @@ export class NeonConversationStore implements ConversationStore {
         // context module validates it first, a foreign id must never link two conversations).
         text: `INSERT INTO messages (id, conversation_id, seq, role, kind, text, provider, model, mode, prompt_version,
                  tokens_in, tokens_out, tokens_cached, ttft_ms, latency_ms, sources, resolved_refs, intent, intent_confidence,
-                 reply_to_message_id, context_mode, context_manifest)
+                 reply_to_message_id, context_mode, context_manifest, attachments)
                SELECT r.id, $1::uuid, base.s + r.idx, r.role, r.kind, r.text, r.provider, r.model, r.mode, r.prompt_version,
                  r.tokens_in, r.tokens_out, r.tokens_cached, r.ttft_ms, r.latency_ms, r.sources, r.resolved_refs, r.intent, r.intent_confidence,
                  (SELECT t.id FROM messages t WHERE t.id = r.reply_to_message_id AND t.conversation_id = $1::uuid),
-                 COALESCE(r.context_mode, 'full'), r.context_manifest
+                 COALESCE(r.context_mode, 'full'), r.context_manifest, r.attachments
                FROM jsonb_to_recordset($2::jsonb) AS r(id uuid, idx int, role text, kind text, text text, provider text, model text,
                  mode text, prompt_version text, tokens_in int, tokens_out int, tokens_cached int, ttft_ms int, latency_ms int,
                  sources jsonb, resolved_refs jsonb, intent text, intent_confidence real,
-                 reply_to_message_id uuid, context_mode text, context_manifest jsonb)
+                 reply_to_message_id uuid, context_mode text, context_manifest jsonb, attachments jsonb)
                CROSS JOIN (SELECT COALESCE(MAX(seq), 0) AS s FROM messages WHERE conversation_id = $1::uuid) base`,
         params: [turn.conversationId, JSON.stringify(turn.messages.map((m, i) => ({
           id: m.id, idx: i + 1, role: m.role, kind: m.kind, text: m.text,
@@ -123,6 +123,7 @@ export class NeonConversationStore implements ConversationStore {
           ttft_ms: m.ttftMs ?? null, latency_ms: m.latencyMs ?? null, sources: m.sources ?? null, resolved_refs: m.resolvedRefs ?? null,
           intent: m.intent ?? null, intent_confidence: m.intentConfidence ?? null,
           reply_to_message_id: m.replyToMessageId ?? null, context_mode: m.contextMode ?? null, context_manifest: m.contextManifest ?? null,
+          attachments: m.attachments?.length ? m.attachments : null,
         })))],
       });
     }

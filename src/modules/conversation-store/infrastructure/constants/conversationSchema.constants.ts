@@ -1,5 +1,5 @@
 /**
- * Idempotent schema for server-side conversations (mirrors migrations/005 + 007 + 008 + 009 + 010 + 011).
+ * Idempotent schema for server-side conversations (mirrors migrations/005 + 007 + 008 + 009 + 010 + 011 + 012).
  * Applied once per process as one transaction. Files live on object storage
  * under `conversations/<id>/`; rows only keep ids, text and metadata.
  */
@@ -78,4 +78,6 @@ export const CONVERSATION_SCHEMA_STATEMENTS: readonly string[] = [
   // 011: code workspace (context v2 — 07): pinned files index / plan / debug journal + its revision. Additive, idempotent.
   `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS workspace JSONB NOT NULL DEFAULT '{"v":1}'::jsonb`,
   'ALTER TABLE conversations ADD COLUMN IF NOT EXISTS workspace_rev INT NOT NULL DEFAULT 0',
+  // 012: files sent with a user message (display only, never in the prompt). Additive, idempotent.
+  'ALTER TABLE messages ADD COLUMN IF NOT EXISTS attachments JSONB',
 ];

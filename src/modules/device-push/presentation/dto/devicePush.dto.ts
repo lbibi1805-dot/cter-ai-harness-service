@@ -23,3 +23,17 @@ export interface DeviceActionResponse {
 export interface DeviceCommandRequest {
   name: string;
 }
+
+/** `GET|POST /api/devices/switch` */
+export interface DeviceSwitchResponse {
+  active: boolean;
+  switchedAt: string | null;
+  devices: number;
+  online: number;
+  heartbeatSec: number;
+}
+
+/** `POST /api/devices/switch` body. */
+export interface DeviceSwitchRequest {
+  active: boolean;
+}

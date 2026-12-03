@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { ConflictError, NotFoundError } from '../../../shared/errors';
+import { ConflictError, NotFoundError, ServiceDisabledError } from '../../../shared/errors';
 import {
   DeviceCloseCode,
   DeviceCommandName,
@@ -28,6 +28,9 @@ export class DevicePushHub {
   /** Changes on every boot: tells a device that seq restarted (its `lastSeq` no longer applies). */
   readonly epoch: string;
   private readonly devices = new Map<string, DeviceRecord>();
+  private readonly activeListeners = new Set<(active: boolean) => void>();
+  private activeFlag = true;
+  private switchedAtMs: number | null = null;
 
   constructor(
     private readonly settings: DevicePushHubSettings,
@@ -53,6 +56,35 @@ export class DevicePushHub {
     return online;
   }
 
+  /** Monitoring on/off switch (RAM; a restart turns it back on). */
+  get active(): boolean {
+    return this.activeFlag;
+  }
+
+  get switchedAt(): string | null {
+    return iso(this.switchedAtMs);
+  }
+
+  /** Off: every device socket is closed 4503 and new `hello`s are refused; REST send/command answer 503. */
+  setActive(active: boolean): void {
+    if (active === this.activeFlag) return;
+    this.activeFlag = active;
+    this.switchedAtMs = this.now();
+    if (!active) {
+      for (const record of this.devices.values()) {
+        const socket = record.socket;
+        record.socket = null;
+        socket?.close(DeviceCloseCode.DISABLED, 'device push disabled');
+      }
+    }
+    this.events.emit(active ? DeviceEventType.PUSH_ENABLED : DeviceEventType.PUSH_DISABLED);
+    for (const listener of this.activeListeners) listener(active);
+  }
+
+  onActiveChange(listener: (active: boolean) => void): void {
+    this.activeListeners.add(listener);
+  }
+
   /** Token check for a `hello` (constant time). Logs `auth.failed` without the token. */
   authenticate(hello: HelloFrame): boolean {
     const ok = secretEquals(hello.token, this.settings.tokens.get(hello.deviceId));
@@ -63,6 +95,10 @@ export class DevicePushHub {
   /** After a valid `hello`: replaces an older session, sends `welcome`, replays the mailbox. */
   attach(socket: IDeviceSocket, hello: HelloFrame): AttachResult {
     const record = this.require(hello.deviceId);
+    if (!this.activeFlag) {
+      socket.close(DeviceCloseCode.DISABLED, 'device push disabled');
+      return { accepted: false, replayed: 0 };
+    }
     if (record.blocked) {
       this.events.emit(DeviceEventType.BLOCKED, hello.deviceId, { refused: true });
       socket.close(DeviceCloseCode.BLOCKED, 'blocked');
@@ -131,6 +167,7 @@ export class DevicePushHub {
 
   /** Queues a message; sends it right away when the device is online. Offline = stays in the mailbox. */
   send(deviceId: string, draft: unknown): SendMessageResult {
+    this.requireActive();
     const record = this.require(deviceId);
     this.expire(deviceId, record);
     const message = createDeviceMessage(draft, record.nextSeq, { maxTextBytes: this.settings.maxTextBytes, defaultTtlSec: this.settings.messageTtlSec }, this.now());
@@ -173,6 +210,7 @@ export class DevicePushHub {
 
   /** `cmd` frame; only to an online device (commands are not queued). */
   command(deviceId: string, name: DeviceCommandName): void {
+    this.requireActive();
     const record = this.require(deviceId);
     if (!record.socket?.isOpen) throw new ConflictError(`${deviceId} is offline: commands are not queued`);
     record.socket.sendJson({ type: FrameType.CMD, name });
@@ -211,6 +249,10 @@ export class DevicePushHub {
       record.socket = null;
       socket?.close(DeviceCloseCode.GOING_AWAY, 'server restart');
     }
+  }
+
+  private requireActive(): void {
+    if (!this.activeFlag) throw new ServiceDisabledError('device push is switched off on monitoring');
   }
 
   private require(deviceId: string): DeviceRecord {

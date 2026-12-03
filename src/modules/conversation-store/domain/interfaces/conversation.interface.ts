@@ -1,4 +1,4 @@
-import type { ArtifactKind, ContextMode, MessageKind, MessageRole, ResolvedRefSource, TitleSource } from '../enums/conversation.enums';
+import type { ArtifactKind, ContextMode, MessageAttachmentKind, MessageKind, MessageRole, ResolvedRefSource, TitleSource } from '../enums/conversation.enums';
 
 /** What the artifact resolver picked for a question (`messages.resolved_refs`, monitoring/debug). */
 export interface ResolvedRefs {
@@ -7,6 +7,19 @@ export interface ResolvedRefs {
   source: ResolvedRefSource;
   /** Rule score per alias (top candidates only). */
   scores?: Record<string, number>;
+}
+
+/**
+ * A file sent with a user message (`messages.attachments`, migration 012). Display only: clients draw a file chip
+ * on the bubble; the context assembler never reads it (the model sees datasets through the dataset module).
+ */
+export interface MessageAttachment {
+  kind: MessageAttachmentKind;
+  /** File name as uploaded (`sales.xlsx`). */
+  name: string;
+  datasetId?: string;
+  tables?: number;
+  rows?: number;
 }
 
 export interface StoredMessage {
@@ -40,6 +53,8 @@ export interface MessageDetail extends StoredMessage {
   contextMode: ContextMode;
   /** What the assembler put into the prompt of an assistant answer (debug, no prompt text); null when not recorded. */
   contextManifest: unknown;
+  /** Files sent with a user message (migration 012); null for every other row. */
+  attachments: MessageAttachment[] | null;
   createdAt: string;
 }
 
@@ -192,6 +207,8 @@ export interface NewMessage {
   contextMode?: ContextMode;
   /** Assistant message only: context manifest of the answer (07 §6). */
   contextManifest?: unknown;
+  /** User message only: files sent with it (display only, migration 012). */
+  attachments?: MessageAttachment[];
 }
 
 export interface NewArtifact {

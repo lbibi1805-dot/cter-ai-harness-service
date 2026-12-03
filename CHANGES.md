@@ -1,3 +1,16 @@
+# Thay đổi: Lưu file dữ liệu gửi kèm câu hỏi trên user message (`messages.attachments`, migration 012) (01/12/2026)
+
+> Trạng thái: **chưa commit** · Không có plan riêng (yêu cầu trực tiếp 01/12) · Không env mới
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | Migration **`012_message_attachments.sql`**: `messages.attachments JSONB` (nullable) | SchemaGuard tự áp lúc khởi động; chỉ thêm cột, code cũ chạy được trên schema mới |
+| 2 | `POST /api/chat` có `datasetIds` ⇒ user message lưu `[{kind:"dataset", name, datasetId, tables, rows}]` (chỉ các id **của request này**, theo thứ tự, bỏ id trùng/không còn) | `chat/application/helpers/chatAttachments.helper.ts` → `ChatTurnOutcome.userAttachments` → `TurnRecordInput.userAttachments` → `NewMessage.attachments` |
+| 3 | `GET /api/conversations/:id` và `/messages` trả thêm `messages[].attachments` (`null` với tin khác) | Cloak vẽ lại chip file trong bubble khi mở hội thoại từ lịch sử |
+| 4 | **Chỉ để hiển thị:** context assembler **không** đọc cột này, prompt và `prompt_version` không đổi | Model vẫn thấy dataset qua module dataset như trước |
+
+Test: `tests/unit/modules/context/messageAttachments.test.ts` (helper + lượt chat thật trên PGlite **và** in-memory store → `ConversationService.get`). Toàn bộ suite: 1316/1318 pass; 2 test dataset (`queryModel` DDL trên PGlite, `.csv.gz` 60k dòng) timeout khi chạy song song toàn bộ suite, chạy riêng thì 38/38 pass — không liên quan thay đổi này.
+
 # Thay đổi: Harness → Watchy push qua WebSocket (`/ws/device`, `/ws/admin`, `/api/devices*`) (30/11/2026)
 
 > Trạng thái: **chưa commit** · Plan: `planning/planning-30112026-watchy-socket-push/` (P1 + P2 + P4 code; P3 dev Render và đo pin P0b/AC12 còn chờ thiết bị/người dùng)
@@ -12,10 +25,11 @@
 | 6 | **REST admin** (Bearer `ADMIN_TOKEN`): `GET /api/devices`, `GET /api/devices/events?limit=`, `POST /api/devices/:id/messages` (202), `/disconnect`, `/block`, `/unblock`, `/commands` (409 khi offline) | Thiếu `DEVICE_PUSH_TOKENS` → mọi route 503, upgrade 503 |
 | 7 | Config reader `devicePushConfig.reader.ts` + `/api/config` hiện `DEVICE_PUSH_ENABLED`, `DEVICE_PUSH_DEVICES` (chỉ id), các giới hạn — **không** bao giờ hiện token | `render.yaml`, `.env.example` |
 | 8 | Dependency mới: `ws@8.21.3` (pin chính xác, vốn đã có trong lock qua puppeteer), dev `@types/ws@8.18.1` | |
+| 9 | **Công tắc bật/tắt trên monitoring**: `GET/POST /api/devices/switch {active}` (Bearer). Tắt ⇒ đóng mọi socket đồng hồ mã **4503** (firmware chờ 5 phút), từ chối `hello` mới (4503), dừng timer ping, `messages`/`commands` trả 503; event `push.disabled` / `push.enabled`. Trạng thái trong RAM, restart ⇒ bật lại | Thẻ "Đẩy tin Watchy" ở tab Watchy + Control Center |
 
 **Biến môi trường mới**: `DEVICE_PUSH_TOKENS` (**secret**, công tắc; `deviceId:token,…`, token ≥ 32 ký tự), `DEVICE_PUSH_HEARTBEAT_SEC` (120), `DEVICE_PUSH_HELLO_TIMEOUT_MS` (5000), `DEVICE_PUSH_MAILBOX_SIZE` (20), `DEVICE_PUSH_MESSAGE_TTL_SEC` (3600), `DEVICE_PUSH_MAX_TEXT_BYTES` (512), `DEVICE_PUSH_ADMIN_LOG_SIZE` (200).
 
-**Kiểm thử**: `tests/unit/modules/device-push/` — domain (5), hub với fake socket + fake clock (10: replay, epoch, 4409, kick/block/unblock, TTL, mailbox đầy, command, shutdown), socket thật trên port 0 (6: AC1–AC7, frame quá cỡ, path lạ, REST không token). 21/21 xanh; `tsc` đạt. Full suite: 130/133 file xanh khi chạy song song — 3 test dataset (có từ trước, không liên quan) timeout 5 s khi máy bận, chạy riêng 40/40 xanh. Smoke với `.env` dev thật: hello → welcome → msg → ack.
+**Kiểm thử**: `tests/unit/modules/device-push/` — domain (5), hub với fake socket + fake clock (10: replay, epoch, 4409, kick/block/unblock, TTL, mailbox đầy, command, shutdown), socket thật trên port 0 (6: AC1–AC7, frame quá cỡ, path lạ, REST không token). 23/23 xanh; `tsc` đạt. Full suite: 130/133 file xanh khi chạy song song — 3 test dataset (có từ trước, không liên quan) timeout 5 s khi máy bận, chạy riêng 40/40 xanh. Smoke với `.env` dev thật: hello → welcome → msg → ack.
 
 ---
 # Thay đổi: Dataset theo luồng + IR dạng cột + truy vấn theo chunk, công tắc trên monitoring (30/11/2026)

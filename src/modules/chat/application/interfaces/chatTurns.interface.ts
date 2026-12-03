@@ -1,5 +1,5 @@
 import type { ConversationTurn, PromptContent, PromptImage } from '../../../ai';
-import type { ContextMode, ConversationSnapshot, ResolvedRefs } from '../../../conversation-store';
+import type { ContextMode, ConversationSnapshot, MessageAttachment, ResolvedRefs } from '../../../conversation-store';
 import type { CitedChunk } from '../../../retrieval';
 import type { AgentTool } from '../../../agent/domain/interfaces/agentTool.interface';
 import type { AuxResolver } from '../../../context/domain/interfaces/artifactResolver.interface';
@@ -41,6 +41,8 @@ export interface ChatTurnOutcome {
   tokensOut?: number;
   /** Prompt tokens served from the provider's prompt cache (note 18 step 1). */
   tokensCached?: number;
+  /** Files sent with the question (data files), stored on the user message for display (migration 012). */
+  userAttachments?: MessageAttachment[];
 }
 
 export interface ChatTurnRecord {

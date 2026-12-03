@@ -9,6 +9,7 @@ import { fencePlantUmlBlocks } from '../../../shared/text';
 import { WORKSPACE_ANSWER_MODEL } from './constants/directAnswer.constants';
 import { buildAnswerSources } from './helpers/chatSources.helper';
 import { tokenUsage } from './helpers/chatTokens.helper';
+import { datasetAttachments } from './helpers/chatAttachments.helper';
 import { ChatServiceOptions, ChatStatus, ChatQuestion, ChatAnswer } from './interfaces/chat.interface';
 import { DATASET_INSPECT_MODEL, type PreparedDatasetTurn } from '../../dataset';
 
@@ -128,6 +129,7 @@ export class ChatService {
     const sources = buildAnswerSources(result);
     logger.info(`[chat-api] ${label} answered with ${provider}/${answer.value.model} (${answeredMode}) in ${durationMs}ms${ttftMs !== undefined ? `, ttft ${ttftMs}ms` : ''}`);
 
+    const userAttachments = datasetAttachments(question.datasetIds, datasets?.datasets);
     const conversation = turn
       ? await turn.finish({
           text: result.text,
@@ -138,6 +140,7 @@ export class ChatService {
           ttftMs,
           sources: result.contexts ?? [],
           ...tokenUsage(result),
+          ...(userAttachments.length ? { userAttachments } : {}),
         })
       : undefined;
     return {

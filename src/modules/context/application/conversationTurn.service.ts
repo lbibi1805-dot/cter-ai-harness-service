@@ -259,6 +259,7 @@ export class ConversationTurnService implements ChatTurns {
     const userMessage: NewMessage = {
       id: randomUUID(), role: MessageRole.USER, kind: input.kind, text: input.userText, ...intent, ...mode,
       ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
+      ...(input.userAttachments?.length ? { attachments: input.userAttachments } : {}),
     };
     const assistantMessage: NewMessage = {
       id: randomUUID(), role: MessageRole.ASSISTANT, kind: input.kind, text: input.assistantText, ...input.assistantMeta, ...intent, ...mode,
@@ -367,6 +368,7 @@ export class ConversationTurnService implements ChatTurns {
       },
       artifacts,
       ...turn.link,
+      ...(outcome.userAttachments?.length ? { userAttachments: outcome.userAttachments } : {}),
       ...(manifest ? { contextManifest: manifest } : {}),
       ...(turn.code ? { intent: { intent: turn.code.intent, confidence: 1 } } : {}),
       ...(committed && turn.code

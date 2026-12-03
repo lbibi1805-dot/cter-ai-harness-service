@@ -48,6 +48,8 @@ export interface TurnRecordInput {
   contextMode?: ContextMode;
   /** "↩ Trả lời" link stored on the user message (validated to belong to the conversation). */
   replyToMessageId?: string;
+  /** Files sent with the question, stored on the user message for display only (migration 012). */
+  userAttachments?: NewMessage['attachments'];
   /** Context manifest stored on the assistant message (CONTEXT_MANIFEST_ENABLED). */
   contextManifest?: ContextManifest;
   /** Code workspace written in the same transaction (07 I3); also the base of the compaction's `⟦file⟧` refs (I1). */

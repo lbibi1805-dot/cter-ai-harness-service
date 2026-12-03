@@ -37,13 +37,13 @@ sequenceDiagram
 
 `lastSeq` trong `hello` được coi là đã ack **chỉ khi** `epoch` trùng epoch hiện tại của server.
 
-**Mã close:** `4001` kick (thiết bị tự nối lại) · `4003` block (từ chối đến khi unblock) · `4401` sai token / không gửi hello kịp / frame đầu không phải hello · `4409` cùng deviceId nối lần nữa (socket cũ bị thay) · `1001` server dừng · `1009` frame vào > 1 KB.
+**Mã close:** `4001` kick (thiết bị tự nối lại) · `4003` block (từ chối đến khi unblock) · `4401` sai token / không gửi hello kịp / frame đầu không phải hello · `4409` cùng deviceId nối lần nữa (socket cũ bị thay) · `4503` device push bị **tắt bằng công tắc** trên monitoring · `1001` server dừng · `1009` frame vào > 1 KB.
 
 ## 3. 🔐 `/ws/admin` — live log
 
 Frame đầu: `{"type":"auth","token":"<ADMIN_TOKEN>"}` → `{"type":"ready","epoch","devices":[…],"events":[…]}` rồi `{"type":"event","event":{id,at,type,deviceId?,detail?}}`. Socket chỉ đọc; thao tác đi qua REST. Không đặt `ADMIN_TOKEN` → upgrade trả 503. Tối đa 8 socket.
 
-Event: `device.connected` · `device.disconnected` (`code`) · `device.replaced` · `device.kicked` · `device.blocked` · `device.unblocked` · `device.status` · `device.bye` · `auth.failed` (`reason`: `bad_token` · `unknown_device` · `hello_timeout` · `first_frame_not_hello` · `admin_auth`) · `frame.invalid` · `message.queued` · `message.sent` (`replay`) · `message.acked` (`via`) · `message.expired` · `message.dropped` · `command.sent`. Không event nào chứa token.
+Event: `device.connected` · `device.disconnected` (`code`) · `device.replaced` · `device.kicked` · `device.blocked` · `device.unblocked` · `device.status` · `device.bye` · `auth.failed` (`reason`: `bad_token` · `unknown_device` · `hello_timeout` · `first_frame_not_hello` · `admin_auth`) · `frame.invalid` · `message.queued` · `message.sent` (`replay`) · `message.acked` (`via`) · `message.expired` · `message.dropped` · `command.sent` · `push.enabled` · `push.disabled`. Không event nào chứa token.
 
 ## 4. 🌐 REST admin (Bearer `ADMIN_TOKEN`)
 
@@ -51,6 +51,8 @@ Event: `device.connected` · `device.disconnected` (`code`) · `device.replaced`
 |---|---|---|---|
 | GET | `/api/devices` | — | `{epoch, devices:[{deviceId, online, blocked, connectedAt, lastSeen, fw, batt, rssi, mode, pending, lastSeq}]}` |
 | GET | `/api/devices/events?limit=100` | — | `{events}` (ring `DEVICE_PUSH_ADMIN_LOG_SIZE`) |
+| GET | `/api/devices/switch` | — | `{active, switchedAt, devices, online, heartbeatSec}` (RAM, poll được) |
+| POST | `/api/devices/switch` | `{active: true \| false}` | Như trên. Tắt ⇒ đóng mọi socket thiết bị 4503, từ chối `hello` mới, dừng ping, `messages`/`commands` trả 503. Trạng thái trong RAM: restart ⇒ bật lại |
 | POST | `/api/devices/:id/messages` | `{text, ttlSec?, vibrate?}` | `202 {seq, id, delivered, pending}`; 400 khi text rỗng / quá `DEVICE_PUSH_MAX_TEXT_BYTES` |
 | POST | `/api/devices/:id/disconnect` | — | `{ok, deviceId, wasOnline}` — close 4001 |
 | POST | `/api/devices/:id/block` · `/unblock` | — | `{ok, deviceId, wasOnline?}` — close 4003 / mở lại |
