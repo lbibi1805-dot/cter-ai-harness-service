@@ -7,7 +7,6 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { AIProvider, DIRECT_ALLOWED_MODELS, OpenAIApiMode, getOpenAIApiMode } from '../../src/modules/ai';
 import { AgentToolName, AnswerMode } from '../../src/modules/agent';
 import { ConversationReplyStatus, buildReply, parseRequest } from '../../src/modules/conversation/domain';
 import { SINGLE_SHOT_ANSWER, startAgentConversationHarness, type AgentConversationHarness } from '../support/agentConversationHarness';
@@ -33,10 +32,10 @@ describe.skipIf(!hasExtension)('extension ↔ backend contract', () => {
     expect(ext.ANSWER_MODES.AGENT).toBe(AnswerMode.AGENT);
   });
 
-  it("the extension's agent-capable models are exactly the backend's Responses-API models", () => {
-    const backendAgentModels = DIRECT_ALLOWED_MODELS[AIProvider.OPENAI].filter((model) => getOpenAIApiMode(AIProvider.OPENAI, model) === OpenAIApiMode.RESPONSES).sort();
-    expect([...ext.AGENT_CAPABLE_MODELS.openai].sort()).toEqual(backendAgentModels);
-    expect(Object.keys(ext.AGENT_CAPABLE_MODELS)).toEqual(['openai']);
+  it('agent toggle is model-agnostic: the backend decides tool-calling (planning-29112026-extension-agentic-canvas)', () => {
+    expect(ext.AGENT_CAPABLE_MODELS).toBeUndefined();
+    expect(ext.resolveRequestMode(true)).toBe(AnswerMode.AGENT);
+    expect(parseRequest(ext.buildRequestBody('openai', 'gpt-4o', 'Q?', ext.resolveRequestMode(true))).mode).toBe(AnswerMode.AGENT);
   });
 
   it('extension agent request → backend parses mode: agent', () => {
@@ -62,7 +61,7 @@ describe.skipIf(!hasExtension)('extension ↔ Canvas ↔ backend connection (age
   /** The extension's own network code: what the popup does on Send and on reload. */
   const extensionSend = (question: string, provider: string, model: string, agentEnabled: boolean) =>
     canvasApi.addMessageWithAttachments(h.canvas.baseUrl, 'token', ACTIVE_CONVERSATION_ID,
-      ext.buildRequestBody(provider, model, question, ext.resolveRequestMode(agentEnabled, provider, model)), []);
+      ext.buildRequestBody(provider, model, question, ext.resolveRequestMode(agentEnabled)), []);
   const extensionView = async () => ext.deriveRequestStatuses(await canvasApi.listMessages(h.canvas.baseUrl, 'token', ACTIVE_CONVERSATION_ID));
 
   beforeAll(async () => {
@@ -95,15 +94,16 @@ describe.skipIf(!hasExtension)('extension ↔ Canvas ↔ backend connection (age
     expect(h.singleShot).not.toHaveBeenCalled();
   });
 
-  it('toggle ON + a non-agent model: the extension sends single-shot (no mode header at all)', async () => {
+  it('toggle ON + a non-agent model: still sent over Canvas with mode: agent, backend falls back to single-shot', async () => {
     await extensionSend('Plain question', 'openai', 'gpt-4o', true);
     const sent = h.canvas.conversation.at(-1)!.body;
-    expect(sent).not.toContain('mode:');
+    expect(sent.startsWith('[CFH:REQUEST]')).toBe(true);
+    expect(sent).toContain('mode: agent');
 
     await h.poll();
     const answered = (await extensionView()).at(-1);
-    expect(answered).toMatchObject({ status: 'done', requestedMode: 'single-shot', answeredMode: 'single-shot', reply: SINGLE_SHOT_ANSWER });
-    expect(ext.describeAnswerMode(answered)).toBeNull();
+    expect(answered).toMatchObject({ status: 'done', requestedMode: 'agent', answeredMode: 'single-shot', reply: SINGLE_SHOT_ANSWER });
+    expect(ext.describeAnswerMode(answered)).toEqual({ kind: 'fallback', text: 'agent → single-shot' });
   });
 
   it('toggle OFF: single-shot even for an agent-capable model', async () => {
