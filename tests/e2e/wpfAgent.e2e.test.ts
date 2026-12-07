@@ -9,7 +9,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { promisify } from 'util';
-import { AIProvider, DIRECT_ALLOWED_MODELS, OpenAIApiMode, getOpenAIApiMode } from '../../src/modules/ai';
 import { AgentToolName, AnswerMode } from '../../src/modules/agent';
 import { ConversationReplyStatus, buildReply, parseRequest } from '../../src/modules/conversation/domain';
 import { SINGLE_SHOT_ANSWER, startAgentConversationHarness, type AgentConversationHarness } from '../support/agentConversationHarness';
@@ -59,20 +58,14 @@ describe.skipIf(!available)('WPF client ↔ Canvas ↔ backend (C# over real HTT
   });
 
   describe('contract', () => {
-    it("C#'s agent-capable models are exactly the backend's Responses-API models", async () => {
-      const csModels = JSON.parse(await cs('agent-models')) as Record<string, string[]>;
-      const backend = DIRECT_ALLOWED_MODELS[AIProvider.OPENAI].filter((model) => getOpenAIApiMode(AIProvider.OPENAI, model) === OpenAIApiMode.RESPONSES).sort();
-      expect(Object.keys(csModels)).toEqual(['openai']);
-      expect([...csModels.openai].sort()).toEqual(backend);
-    });
-
     it('C# agent request body → backend parses mode: agent', async () => {
       const parsed = parseRequest(await cs('build', 'openai', 'gpt-6-astra', 'true', 'Compare mutex and semaphore'));
       expect(parsed).toMatchObject({ valid: true, provider: 'openai', model: 'gpt-6-astra', question: 'Compare mutex and semaphore', mode: AnswerMode.AGENT });
     });
 
-    it('C# with toggle on but a non-agent model → backend sees single-shot', async () => {
-      expect(parseRequest(await cs('build', 'openai', 'gpt-4o', 'true', 'Q?')).mode).toBe(AnswerMode.SINGLE_SHOT);
+    it('C# with toggle on and any model → backend sees mode: agent (it decides tool-calling itself)', async () => {
+      expect(parseRequest(await cs('build', 'openai', 'gpt-4o', 'true', 'Q?')).mode).toBe(AnswerMode.AGENT);
+      expect(parseRequest(await cs('build', 'gemini', 'gemini-3.5-flash', 'true', 'Q?')).mode).toBe(AnswerMode.AGENT);
     });
 
     it('backend replies → C# reads mode and model', async () => {

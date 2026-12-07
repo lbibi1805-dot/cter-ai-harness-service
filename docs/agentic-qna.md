@@ -141,12 +141,12 @@ const mode = (headers.mode ?? '').toLowerCase() === AnswerMode.AGENT ? AnswerMod
 
 ### Q11. Extension bật agent thế nào?
 
-**Đáp:** Có nút **Agent** cạnh ô chọn model. Header `mode: agent` chỉ được gửi khi **nút bật VÀ model hỗ trợ**:
+**Đáp:** Gõ `/agent` để bật/tắt. Từ 06/12/2026 ([[planning/planning-29112026-extension-agentic-canvas/00-index|plan 29/11, thu gọn]]) header `mode: agent` được gửi khi **nút bật**, với **mọi** provider/model; extension không còn danh sách model cứng. Request vẫn đi qua Canvas bằng `[CFH:REQUEST]`, và harness tự quyết chạy agent hay fallback single-shot (xem Q14, Q16):
 
 ```js
 // cter-browser-extension-client/lib/messageFormat.js
-export function resolveRequestMode(agentEnabled, provider, model) {
-  return agentEnabled && supportsAgentMode(provider, model) ? ANSWER_MODES.AGENT : ANSWER_MODES.SINGLE_SHOT;
+export function resolveRequestMode(agentEnabled) {
+  return agentEnabled ? ANSWER_MODES.AGENT : ANSWER_MODES.SINGLE_SHOT;
 }
 
 export function buildRequestBody(provider, model, question, mode = ANSWER_MODES.SINGLE_SHOT) {
@@ -161,12 +161,12 @@ Lựa chọn lưu trong `chrome.storage.local` (`agentMode`, mặc định `fals
 
 ### Q12. App WPF bật agent thế nào?
 
-**Đáp:** Lớp giao thức đã hỗ trợ (`CanvasSettings.AgentMode`, `MessageFormat.ResolveRequestMode`), nhưng **chưa có nút trên UI** vì phần chat qua Canvas của WPF còn đang làm dở.
+**Đáp:** Gõ `/agent` trong ô chat (`CanvasSettings.AgentMode`). Từ 06/12/2026, toggle áp dụng cho mọi model và cho cả hai backend: **Canvas** (gửi `[CFH:REQUEST]` qua Canvas Conversation, không gọi thẳng harness) và **API** (`/api/chat`). Đổi model không còn tự tắt agent. `/essay …` vẫn ưu tiên hơn toggle.
 
 ```csharp
 // cter-interview-cloak-client/Services/MessageFormat.cs
-public static string ResolveRequestMode(bool agentEnabled, string? provider, string? model)
-    => agentEnabled && SupportsAgentMode(provider, model) ? AnswerModes.Agent : AnswerModes.SingleShot;
+public static string ResolveRequestMode(bool agentEnabled)
+    => agentEnabled ? AnswerModes.Agent : AnswerModes.SingleShot;
 ```
 
 ### Q13. Mặc định hệ thống dùng mode nào?
@@ -185,7 +185,7 @@ return (provider, model) => {
 };
 ```
 
-Danh sách này được **test hợp đồng** đối chiếu giữa backend, extension và WPF.
+Ngoài ra, mọi model có hỗ trợ `tools` đều chạy được agent qua **OpenRouter** (`toolCallingModel.factory.ts`). **Chỉ harness quyết định** model nào chạy được agent: từ 06/12/2026 extension và WPF không còn giữ danh sách `AGENT_CAPABLE_MODELS` / `AgentCapableModels`, mà gửi `mode: agent` khi toggle bật. Model không hỗ trợ → fallback single-shot (Q16).
 
 ### Q15. Vì sao chỉ OpenAI?
 
