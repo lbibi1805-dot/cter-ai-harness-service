@@ -115,6 +115,21 @@ export class CaptureService {
     return { body: object.body, mimeType: image.mimeType };
   }
 
+  /**
+   * Reads one photo straight from its key (`captures/{folder}/{index}/{name}`) without the RAM catalog:
+   * exactly one GET (R2 Class B) and never the LIST that `ready()` does after a restart
+   * (planning-07122026-quiz-answer-agent 02 §6). The name must look like a capture photo name.
+   */
+  async readImageByKey(folderRaw: unknown, indexRaw: unknown, name: string): Promise<CaptureFile> {
+    const folder = normalizeFolder(folderRaw);
+    const index = parseBatchIndex(indexRaw);
+    const mimeType = typeof name === 'string' ? mimeTypeOfName(name) : null;
+    if (!mimeType) throw new ValidationError(`image name "${String(name)}" is not a capture photo name`);
+    const object = await this.storage.get(`${batchPrefix(folder, index)}${name}`);
+    if (!object) throw new NotFoundError(`image ${folder}/${index}/${name} not found`);
+    return { body: object.body, mimeType };
+  }
+
   /** Deletes the batch and its photos; returns how many photos were deleted. */
   async deleteBatch(folderRaw: unknown, indexRaw: unknown): Promise<number> {
     const batch = await this.requireBatch(folderRaw, indexRaw);

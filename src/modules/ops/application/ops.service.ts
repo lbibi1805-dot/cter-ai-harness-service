@@ -20,6 +20,7 @@ import { AI_ACTIVITY_TAGS } from './constants/ops.constants';
 import { OPS_OPENAPI_PATHS } from './constants/opsOpenApi.constants';
 import { C4_OPENAPI_PATHS } from '../../c4/presentation/constants/c4OpenApi.constants';
 import { CHAT_OPENAPI_PATHS } from '../../chat/presentation/constants/chatOpenApi.constants';
+import { QUIZ_OPENAPI_PATHS } from '../../quiz/presentation/constants/quizOpenApi.constants';
 
 /** Read-only views of the service state, plus log housekeeping. */
 export class OpsService {
@@ -128,7 +129,7 @@ export class OpsService {
     const parsed = attemptSync(() => JSON.parse(raw) as { paths?: Record<string, unknown> });
     if (!parsed.ok) return raw;
     const spec = parsed.value;
-    spec.paths = { ...OPS_OPENAPI_PATHS, ...C4_OPENAPI_PATHS, ...CHAT_OPENAPI_PATHS, ...(spec.paths ?? {}) };
+    spec.paths = { ...OPS_OPENAPI_PATHS, ...C4_OPENAPI_PATHS, ...CHAT_OPENAPI_PATHS, ...QUIZ_OPENAPI_PATHS, ...(spec.paths ?? {}) };
     return JSON.stringify(spec, null, 2);
   }
 

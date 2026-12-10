@@ -5,6 +5,7 @@ import type { VaultRepository } from '../../vault';
 import type { AnswerService } from '../application/answer.service';
 import type { ClientAnswerService } from '../application/clientAnswer.service';
 import type { DiagramSyntaxGuard } from '../application/diagramSyntaxGuard.service';
+import type { PromptedAgentService } from '../application/promptedAgent.service';
 import type { AgentLimits, AgentToolName, DiagramRepairer, DiagramValidator, ToolCallingModelFactory } from '../domain';
 import type { DiagramGuardSettings } from '../application/interfaces/diagramGuard.interface';
 import type { VaultDocumentSource } from '../infrastructure/tools/readDocument.tool';
@@ -52,4 +53,6 @@ export interface AgentModule {
   enabled: boolean;
   /** Diagram syntax guard (null when off): stats for `/api/metrics/latency`. */
   diagramGuard: DiagramSyntaxGuard | null;
+  /** Agent runs with a caller's own system prompt and only the vault research tools (quiz flow, planning-07122026). */
+  prompted: PromptedAgentService;
 }

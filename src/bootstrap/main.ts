@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { COMPOSED_PATHS, EVAL_RESULTS_DIR, listEvalResults, type PromptPath } from '../modules/prompts';
 import { ClientAnswerService, createAgentModule, createToolCallingModelFactory } from '../modules/agent';
-import { DEFAULT_AI_LATENCY, configureHistoryLimits, createAiModule } from '../modules/ai';
+import { AIProvider, DEFAULT_AI_LATENCY, configureHistoryLimits, createAiModule } from '../modules/ai';
 import { createC4Module } from '../modules/c4';
 import { AnswerOrchestrator, answerPromptsFrom, createChatModule } from '../modules/chat';
 import { createConversationPoller } from '../modules/conversation';
@@ -16,6 +16,7 @@ import { createConversationStoreModule } from '../modules/conversation-store';
 import { createContextModule } from '../modules/context';
 import { createRoutingModule } from '../modules/routing';
 import { createCaptureModule, type CaptureService } from '../modules/capture';
+import { createQuizModule } from '../modules/quiz';
 import { DEFAULT_DATASET_LIMITS, createDatasetModule } from '../modules/dataset';
 import { readDatasetConfig } from './config/readers/datasetConfig.reader';
 import { readDevicePushConfig } from './config/readers/devicePushConfig.reader';
@@ -220,13 +221,25 @@ export async function main(): Promise<void> {
     ? createStarlinguideRouter(starlinguide, captureService, { apiKey: config.capture?.apiKey, adminToken: config.http.adminToken })
     : null;
 
+  // Quiz Answer Agent (planning-07122026-quiz-answer-agent): reuses the agent model (openai / DEFAULT_MODEL_OPENAI) and the
+  // vault tools; capture photos are read by key (one GET, never LIST / PUT). No env of its own.
+  const quiz = createQuizModule(
+    {
+      chatApiToken: config.http.chatApiToken,
+      provider: AIProvider.OPENAI,
+      model: ai.catalog.defaultModel(AIProvider.OPENAI),
+      aiConfigured: isProviderConfigured(AIProvider.OPENAI),
+    },
+    { invocation: ai.invocation, agent: agent.prompted, captures: captureService },
+  );
+
   // Harness → Watchy push (planning-30112026-watchy-socket-push): WebSocket hub in RAM, never Neon / R2 / Pinecone.
   const devicePush = createDevicePushModule(config.devicePush ?? readDevicePushConfig(), { adminToken: config.http.adminToken });
 
   // 7. Start: the API first so the host (Render) detects the open port right away
   const server = new HttpServer(
     config.http.port,
-    [vault.router, polling.router, chat.router, datasets.router, datasets.adminRouter, conversations.router, retrieveRouter, c4.router, ops.router, devicePush.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])],
+    [vault.router, polling.router, chat.router, datasets.router, datasets.adminRouter, conversations.router, retrieveRouter, c4.router, quiz.router, ops.router, devicePush.router, ...(starlinguideRouter ? [starlinguideRouter] : []), ...(capture ? [capture.router] : [])],
     config.http.corsOrigins,
     [devicePush.gateway],
   );

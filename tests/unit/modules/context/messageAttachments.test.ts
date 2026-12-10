@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+﻿import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { AIProvider, ModelCatalog } from '../../../../src/modules/ai';
 import { AnswerMode, type Answerer } from '../../../../src/modules/agent/domain';
 import { ChatService } from '../../../../src/modules/chat';
@@ -44,14 +44,14 @@ function makeChat(store: ConversationStore) {
     { settings: DEFAULT_CONTEXT_SETTINGS, aux: { provider: AIProvider.GEMINI, model: 'aux' }, timeouts: { imageNoteMs: 1000, imageNoteSyncMs: 1000, rewriteMs: 1000, compactMs: 1000 }, systemPrompt: 'STATIC SYSTEM' },
     { invocation: null as never, store, conversations, isProviderConfigured: () => true, auxModel: aux },
   );
-  const answers: Answerer = { answer: async (req) => ({ text: 'đã đọc', model: req.model, attempts: 1, contexts: [], mode: AnswerMode.SINGLE_SHOT }) };
+  const answers: Answerer = { answer: async (req) => ({ text: 'Ä‘Ã£ Ä‘á»c', model: req.model, attempts: 1, contexts: [], mode: AnswerMode.SINGLE_SHOT }) };
   const chat = new ChatService(answers, new ModelCatalog(buildTestAiConfig()), {
     enabled: true, agentEnabled: false, isProviderConfigured: () => true, turns: context.turns, datasets: fakeDatasets,
   });
   const ask = async (question: string, datasetIds?: string[], conversationId?: string) => {
     const result = await chat.ask({
       provider: AIProvider.GEMINI, mode: AnswerMode.SINGLE_SHOT, content: { textContent: question, imageBuffers: [], history: [] },
-      includeTrace: false, ...(datasetIds ? { datasetIds } : {}), ...(conversationId ? { conversationId } : {}),
+      includeTrace: false, stream: false, ...(datasetIds ? { datasetIds } : {}), ...(conversationId ? { conversationId } : {}),
     });
     await context.turns.idle();
     return result;
@@ -76,17 +76,17 @@ afterAll(async () => { await pg.close(); });
 describe.each([
   ['Neon SQL (PGlite)', () => new NeonConversationStore(pg)],
   ['in-memory', () => new InMemoryConversationStore()],
-])('message attachments — %s', (_name, makeStore) => {
+])('message attachments â€” %s', (_name, makeStore) => {
   beforeEach(async () => {
     await pg.db.exec('DROP TABLE IF EXISTS artifacts; DROP TABLE IF EXISTS messages; DROP TABLE IF EXISTS conversations;');
   }, 60_000); // PGlite boots its WASM on the first query
 
   it('a question sent with a data file keeps a file entry on its user message; other messages have none', async () => {
     const c = makeChat(makeStore());
-    const first = await c.ask('Tóm tắt file này', ['ds_sales']);
+    const first = await c.ask('TÃ³m táº¯t file nÃ y', ['ds_sales']);
     const id = first.conversation!.conversationId;
     expect(first.conversation).toMatchObject({ persisted: true });
-    await c.ask('cảm ơn', undefined, id);
+    await c.ask('cáº£m Æ¡n', undefined, id);
 
     const view = await c.conversations.get(id);
     const [askedWithFile, answer, plain] = view.messages;
@@ -95,3 +95,4 @@ describe.each([
     expect(plain.attachments).toBeNull();
   });
 });
+

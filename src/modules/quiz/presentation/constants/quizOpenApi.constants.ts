@@ -1,0 +1,64 @@
+import { MAX_QUIZ_IMAGES, MAX_QUIZ_QUESTION_CHARS, QUIZ_IMAGE_MIME_TYPES } from './quiz.constants';
+import { QuizApiPath, QuizHeader } from '../enums/quiz.enums';
+
+const QUIZ_TAG = ['Quiz'];
+const CHAT_AUTH = [{ bearerAuth: [] }];
+const ANSWER_PAIR = {
+  type: 'object',
+  required: ['question_index', 'answers'],
+  properties: {
+    question_index: { type: 'string', example: '1', description: 'Số câu in trên ảnh ("Question 1" → "1")' },
+    answers: { oneOf: [{ type: 'string', example: 'A' }, { type: 'array', items: { type: 'string' }, example: ['A', 'C'] }] },
+  },
+};
+const HEADERS = {
+  [QuizHeader.SKIPPED]: { description: 'Số câu bị bỏ (chưa đủ / không có đáp án hợp lệ)', schema: { type: 'integer' } },
+  [QuizHeader.MODE]: { description: 'agent | single-shot', schema: { type: 'string' } },
+};
+
+/** Quiz paths merged into the served spec (`GET /api/openapi.json`) while `docs/openapi.json` does not describe them. */
+export const QUIZ_OPENAPI_PATHS: Readonly<Record<string, Record<string, unknown>>> = {
+  [QuizApiPath.ANSWER]: {
+    post: {
+      tags: QUIZ_TAG,
+      summary: 'Quiz Answer Agent: ảnh quiz → kiểm tra câu đủ → agentic RAG → { question_index, answers }. Cần CHAT_API_TOKEN.',
+      description: 'Câu chụp chưa đủ (thiếu số câu / đề / option, bị cắt, mờ) bị bỏ, không có trong body. 1 câu → object ở root; nhiều câu → mảng. Ảnh captures: 1 GET R2 / ảnh, không ghi gì.',
+      security: CHAT_AUTH,
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                images: {
+                  type: 'array', maxItems: MAX_QUIZ_IMAGES,
+                  items: { type: 'object', required: ['data', 'mimeType'], properties: { data: { type: 'string', description: 'base64, không kèm prefix data:' }, mimeType: { type: 'string', enum: QUIZ_IMAGE_MIME_TYPES } } },
+                },
+                captures: {
+                  type: 'array', maxItems: MAX_QUIZ_IMAGES,
+                  items: { type: 'object', required: ['folder', 'index', 'name'], properties: { folder: { type: 'string' }, index: { type: 'integer' }, name: { type: 'string' } } },
+                },
+                question: { type: 'string', maxLength: MAX_QUIZ_QUESTION_CHARS, description: 'Ngữ cảnh / môn học (tuỳ chọn)' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: { description: 'Đáp án các câu đủ', headers: HEADERS, content: { 'application/json': { schema: { oneOf: [ANSWER_PAIR, { type: 'array', items: ANSWER_PAIR }] } } } },
+        400: { description: 'Body sai (không có ảnh, quá nhiều ảnh, mime / base64 / captures sai)' },
+        401: { description: 'Thiếu hoặc sai CHAT_API_TOKEN' },
+        404: { description: 'captures trỏ tới ảnh không tồn tại' },
+        413: { description: 'Body / ảnh quá lớn' },
+        422: {
+          description: 'Mọi câu đều chưa đủ hoặc không có đáp án',
+          headers: HEADERS,
+          content: { 'application/json': { schema: { type: 'object', properties: { error: { type: 'string', example: 'incomplete_question' }, skipped: { type: 'array', items: { type: 'object', properties: { question_index: { type: 'string', nullable: true }, reasons: { type: 'array', items: { type: 'string' } } } } } } } } },
+        },
+        502: { description: 'Model lỗi hoặc bước đọc ảnh không trả JSON' },
+        503: { description: 'CHAT_API_TOKEN chưa đặt; AI chưa cấu hình; hoặc có captures mà module capture tắt' },
+      },
+    },
+  },
+};
