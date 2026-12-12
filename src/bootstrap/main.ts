@@ -226,6 +226,7 @@ export async function main(): Promise<void> {
   const quiz = createQuizModule(
     {
       chatApiToken: config.http.chatApiToken,
+      adminToken: config.http.adminToken,
       provider: AIProvider.OPENAI,
       model: ai.catalog.defaultModel(AIProvider.OPENAI),
       aiConfigured: isProviderConfigured(AIProvider.OPENAI),

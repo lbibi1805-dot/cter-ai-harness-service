@@ -39,16 +39,20 @@ function countingStorage(inner: ObjectStorage): ObjectStorage {
   });
 }
 
-function build(opts: { token?: string; aiConfigured?: boolean; captures?: boolean } = {}): Router {
+function build(opts: { token?: string; adminToken?: string; aiConfigured?: boolean; captures?: boolean } = {}): Router {
   const storage = countingStorage(new LocalDiskObjectStorage(dir));
   const captures = opts.captures === false ? null : new CaptureService(storage, { urlTtlSeconds: 60, maxImagesPerBatch: 50, now: () => 1 });
   return createQuizModule(
-    { chatApiToken: 'token' in opts ? opts.token : TOKEN, provider: AIProvider.OPENAI, model: 'gpt-6-astra', aiConfigured: opts.aiConfigured ?? true },
+    {
+      chatApiToken: 'token' in opts ? opts.token : TOKEN,
+      ...('adminToken' in opts ? { adminToken: opts.adminToken } : {}),
+      provider: AIProvider.OPENAI, model: 'gpt-6-astra', aiConfigured: opts.aiConfigured ?? true,
+    },
     { invocation: {} as AIInvocationService, agent: {} as PromptedAgentService, captures, model, agentPort: agent },
   ).router;
 }
 
-async function call(router: Router, body: unknown, auth = true) {
+async function call(router: Router, body: unknown, auth: boolean | string = true) {
   let status = 0;
   let headers: Record<string, string> = {};
   let raw = '';
@@ -58,7 +62,7 @@ async function call(router: Router, body: unknown, auth = true) {
     writeHead: (code: number, h?: Record<string, string>) => { status = code; headers = { ...headers, ...(h ?? {}) }; },
     end: (chunk?: string) => { raw = chunk ?? ''; },
   } as unknown as ServerResponse;
-  const reqHeaders: Record<string, string> = auth ? { authorization: `Bearer ${TOKEN}` } : {};
+  const reqHeaders: Record<string, string> = auth ? { authorization: `Bearer ${typeof auth === 'string' ? auth : TOKEN}` } : {};
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
   const req = Object.assign(Readable.from([Buffer.from(payload)]), { method: 'POST', url: '/api/quiz/answer', headers: reqHeaders }) as unknown as IncomingMessage;
   await router.dispatch(req, res, new URL('/api/quiz/answer', 'http://localhost'));
@@ -148,6 +152,12 @@ describe('POST /api/quiz/answer', () => {
 
   it('401 without the token (AC2)', async () => {
     expect((await call(build(), { images: [IMAGE] }, false)).status).toBe(401);
+    expect((await call(build({ adminToken: 'admin-token' }), { images: [IMAGE] }, 'wrong-token')).status).toBe(401);
+  });
+
+  it('accepts ADMIN_TOKEN too, for the monitoring UI test page', async () => {
+    const res = await call(build({ adminToken: 'admin-token' }), { images: [IMAGE] }, 'admin-token');
+    expect(res.status).toBe(200);
   });
 
   it('404 when a capture does not exist', async () => {

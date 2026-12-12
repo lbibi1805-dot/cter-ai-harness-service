@@ -25,7 +25,7 @@ export function createQuizModule(config: QuizModuleConfig, deps: QuizModuleDeps)
       ...(deps.now ? { now: deps.now } : {}),
     },
   );
-  return { router: new Router(createQuizRoutes(new QuizController(service)), config.chatApiToken), service };
+  return { router: new Router(createQuizRoutes(new QuizController(service)), [config.chatApiToken, config.adminToken]), service };
 }
 
 export { QuizAnswerService } from './application/quizAnswer.service';

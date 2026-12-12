@@ -9,6 +9,8 @@ import type { CaptureKeyReader } from '../infrastructure/interfaces/quizModel.in
 export interface QuizModuleConfig {
   /** CHAT_API_TOKEN; unset = /api/quiz/answer answers 503. */
   chatApiToken?: string;
+  /** ADMIN_TOKEN, accepted too so the monitoring UI (temporary Quiz Lab page) can call it, like /api/conversations. */
+  adminToken?: string;
   /** The agent model reused for both stages: `openai` / DEFAULT_MODEL_OPENAI. */
   provider: AIProvider;
   model: string;
