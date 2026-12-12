@@ -2,6 +2,8 @@
 export enum ErrorCode {
   VALIDATION = 'validation',
   NOT_FOUND = 'not-found',
+  /** Authenticated, but this token may not use the requested option. */
+  FORBIDDEN = 'forbidden',
   CONFLICT = 'conflict',
   PAYLOAD_TOO_LARGE = 'payload-too-large',
   CONFIGURATION = 'configuration',

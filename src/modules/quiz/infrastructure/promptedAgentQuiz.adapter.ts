@@ -28,6 +28,13 @@ export class PromptedAgentQuizAdapter implements QuizAgentPort {
       toolCalls: run.steps.length,
       searchCalls: run.steps.filter((step) => step.tool === AgentToolName.SEARCH_VAULT).length,
       sources: run.sourcesRead,
+      steps: run.steps.map((step) => ({
+        tool: step.tool,
+        args: step.args,
+        sources: step.sources,
+        durationMs: step.durationMs,
+        ...(step.error ? { error: step.error } : {}),
+      })),
     };
   }
 }

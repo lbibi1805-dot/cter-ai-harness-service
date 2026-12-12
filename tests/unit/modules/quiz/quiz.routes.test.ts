@@ -52,7 +52,7 @@ function build(opts: { token?: string; adminToken?: string; aiConfigured?: boole
   ).router;
 }
 
-async function call(router: Router, body: unknown, auth: boolean | string = true) {
+async function call(router: Router, body: unknown, auth: boolean | string = true, url = '/api/quiz/answer') {
   let status = 0;
   let headers: Record<string, string> = {};
   let raw = '';
@@ -64,8 +64,8 @@ async function call(router: Router, body: unknown, auth: boolean | string = true
   } as unknown as ServerResponse;
   const reqHeaders: Record<string, string> = auth ? { authorization: `Bearer ${typeof auth === 'string' ? auth : TOKEN}` } : {};
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
-  const req = Object.assign(Readable.from([Buffer.from(payload)]), { method: 'POST', url: '/api/quiz/answer', headers: reqHeaders }) as unknown as IncomingMessage;
-  await router.dispatch(req, res, new URL('/api/quiz/answer', 'http://localhost'));
+  const req = Object.assign(Readable.from([Buffer.from(payload)]), { method: 'POST', url, headers: reqHeaders }) as unknown as IncomingMessage;
+  await router.dispatch(req, res, new URL(url, 'http://localhost'));
   return { status, headers, json: raw ? JSON.parse(raw) : null };
 }
 
@@ -75,7 +75,7 @@ beforeEach(() => {
   readText = JSON.stringify({ questions: [q('1')] });
   agentText = JSON.stringify({ answers: [{ question_index: '1', answers: 'A' }] });
   model = { ask: vi.fn(async ({ systemPrompt }: { systemPrompt: string }) => (systemPrompt.startsWith('You transcribe') ? readText : JSON.stringify({ answers: [{ question_index: '1', answers: 'B' }] }))) };
-  agent = { run: vi.fn(async () => (agentText === null ? null : { text: agentText, toolCalls: 2, searchCalls: 2, sources: ['x.md'] })) };
+  agent = { run: vi.fn(async () => (agentText === null ? null : { text: agentText, toolCalls: 2, searchCalls: 2, sources: ['x.md'], steps: [{ tool: 'search_vault', args: { query: 'iam' }, sources: ['x.md'], durationMs: 5 }] })) };
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -158,6 +158,52 @@ describe('POST /api/quiz/answer', () => {
   it('accepts ADMIN_TOKEN too, for the monitoring UI test page', async () => {
     const res = await call(build({ adminToken: 'admin-token' }), { images: [IMAGE] }, 'admin-token');
     expect(res.status).toBe(200);
+  });
+
+  it('TR2: ?trace=1 with ADMIN_TOKEN → { result, trace } with every stage', async () => {
+    readText = JSON.stringify({ questions: [q('3'), q('4', { cut_off: true })] });
+    agentText = JSON.stringify({ answers: [{ question_index: '3', answers: 'C' }] });
+    const res = await call(build({ adminToken: 'admin-token' }), { images: [IMAGE] }, 'admin-token', '/api/quiz/answer?trace=1');
+    expect(res.status).toBe(200);
+    expect(res.json.result).toEqual({ question_index: '3', answers: 'C' });
+    const trace = res.json.trace;
+    expect(trace.read.raw_text).toBe(readText);
+    expect(trace.read.questions.map((x: { question_index: string }) => x.question_index)).toEqual(['3', '4']);
+    expect(trace.read.questions[1].cut_off).toBe(true);
+    expect(trace.gate.complete.map((x: { question_index: string }) => x.question_index)).toEqual(['3']);
+    expect(trace.gate.skipped).toEqual([{ question_index: '4', reasons: ['option_cut_off'] }]);
+    expect(trace.answer).toMatchObject({ mode: 'agent', raw_text: agentText, tool_calls: 2, search_calls: 2, sources: ['x.md'] });
+    expect(trace.answer.steps).toEqual([{ tool: 'search_vault', args: { query: 'iam' }, sources: ['x.md'], duration_ms: 5 }]);
+    expect(trace.check).toEqual({ answers: [{ question_index: '3', answers: 'C' }], skipped: [] });
+    expect(typeof trace.total_ms).toBe('number');
+  });
+
+  it('TR1: without trace (or trace=0) the body keeps the contract, even with ADMIN_TOKEN', async () => {
+    const router = build({ adminToken: 'admin-token' });
+    expect((await call(router, { images: [IMAGE] }, 'admin-token')).json).toEqual({ question_index: '1', answers: 'A' });
+    expect((await call(router, { images: [IMAGE] }, 'admin-token', '/api/quiz/answer?trace=0')).json).toEqual({ question_index: '1', answers: 'A' });
+  });
+
+  it('TR3: ?trace=1 needs ADMIN_TOKEN → 403 with CHAT_API_TOKEN or when ADMIN_TOKEN is not set', async () => {
+    expect((await call(build({ adminToken: 'admin-token' }), { images: [IMAGE] }, true, '/api/quiz/answer?trace=1')).status).toBe(403);
+    expect((await call(build(), { images: [IMAGE] }, true, '/api/quiz/answer?trace=1')).status).toBe(403);
+    expect(model.ask).not.toHaveBeenCalled();
+  });
+
+  it('TR4: 422 with trace → result is the 422 body, answer and check are null', async () => {
+    readText = JSON.stringify({ questions: [q('2', { cut_off: true })] });
+    const res = await call(build({ adminToken: 'admin-token' }), { images: [IMAGE] }, 'admin-token', '/api/quiz/answer?trace=true');
+    expect(res.status).toBe(422);
+    expect(res.json.result).toEqual({ error: 'incomplete_question', skipped: [{ question_index: '2', reasons: ['option_cut_off'] }] });
+    expect(res.json.trace.answer).toBeNull();
+    expect(res.json.trace.check).toBeNull();
+    expect(res.json.trace.read.questions).toHaveLength(1);
+  });
+
+  it('trace of a single-shot run: mode single-shot, no tool calls', async () => {
+    agentText = null;
+    const res = await call(build({ adminToken: 'admin-token' }), { images: [IMAGE] }, 'admin-token', '/api/quiz/answer?trace=1');
+    expect(res.json.trace.answer).toMatchObject({ mode: 'single-shot', tool_calls: 0, search_calls: 0, sources: [], steps: [] });
   });
 
   it('404 when a capture does not exist', async () => {

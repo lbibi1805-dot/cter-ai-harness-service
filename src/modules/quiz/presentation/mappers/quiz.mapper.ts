@@ -3,8 +3,11 @@ import { HttpStatus } from '../../../../shared/http/enums/http.enums';
 import { PayloadTooLargeError } from '../../../../shared/http/errors/body.errors';
 import type { PromptImage } from '../../../ai';
 import { QuizOutcome } from '../../application/enums/quizAnswer.enums';
-import type { QuizAnswerRequest, QuizAnswerResult, QuizCaptureRef } from '../../application/interfaces/quizAnswer.interface';
-import type { QuizAnswer, SkippedQuestion } from '../../domain';
+import type { IncomingMessage } from 'http';
+import { HttpHeader } from '../../../../shared/http/enums/http.enums';
+import type { QueryParams } from '../../../../shared/http/interfaces/router.interface';
+import type { QuizAgentStep, QuizAnswerOptions, QuizAnswerRequest, QuizAnswerResult, QuizCaptureRef, QuizTrace } from '../../application/interfaces/quizAnswer.interface';
+import type { CompleteQuestion, ExtractedQuestion, QuizAnswer, SkippedQuestion } from '../../domain';
 import {
   BASE64_PATTERN,
   BASE64_WHITESPACE,
@@ -12,9 +15,10 @@ import {
   MAX_QUIZ_IMAGE_BYTES,
   MAX_QUIZ_QUESTION_CHARS,
   QUIZ_IMAGE_MIME_TYPES,
+  QUIZ_TRACE_ON_VALUES,
 } from '../constants/quiz.constants';
-import type { QuizAnswerDto, QuizSkippedDto, RawQuizCapture, RawQuizImage } from '../dto/quiz.dto';
-import { QuizErrorCode, QuizHeader } from '../enums/quiz.enums';
+import type { QuizAgentStepDto, QuizAnswerDto, QuizCompleteDto, QuizExtractedDto, QuizResultDto, QuizSkippedDto, QuizTraceDto, RawQuizCapture, RawQuizImage } from '../dto/quiz.dto';
+import { QuizErrorCode, QuizHeader, QuizQueryParam } from '../enums/quiz.enums';
 import type { QuizHttpResponse } from '../interfaces/quizResponse.interface';
 
 /** Shape validation of a `POST /api/quiz/answer` body (02 §1); 400 / 413 on a bad body. */
@@ -41,8 +45,24 @@ export function toQuizAnswerRequest(body: unknown): QuizAnswerRequest {
   };
 }
 
+/**
+ * `?trace=1` and whether the Bearer token is ADMIN_TOKEN (04-trace-view). Unset ADMIN_TOKEN → never admin,
+ * so the trace stays fail-closed even though the route itself is fail-open without tokens.
+ */
+export function toQuizAnswerOptions(req: IncomingMessage, query: QueryParams, adminToken: string | undefined): QuizAnswerOptions {
+  const trace = QUIZ_TRACE_ON_VALUES.includes((query[QuizQueryParam.TRACE] ?? '').trim().toLowerCase());
+  const admin = !!adminToken && req.headers[HttpHeader.AUTHORIZATION] === `Bearer ${adminToken}`;
+  return { trace, admin };
+}
+
+/** Normal body, or `{ result, trace }` with the same status when the trace was asked for. */
+export function toQuizResponse(result: QuizAnswerResult, options: QuizAnswerOptions): QuizHttpResponse {
+  const response = toQuizBody(result);
+  return options.trace ? { ...response, body: { result: response.body, trace: toTraceDto(result.trace) } } : response;
+}
+
 /** 200: one answer → the object at the root, several → an array (Q2). 422: nothing answered (Q6). */
-export function toQuizResponse(result: QuizAnswerResult): QuizHttpResponse {
+function toQuizBody(result: QuizAnswerResult): QuizHttpResponse<QuizResultDto> {
   const headers: Record<string, string> = { [QuizHeader.SKIPPED]: String(result.skipped.length) };
   if (result.mode) headers[QuizHeader.MODE] = result.mode;
   if (result.outcome === QuizOutcome.INCOMPLETE) {
@@ -89,4 +109,46 @@ function toAnswerDto(answer: QuizAnswer): QuizAnswerDto {
 
 function toSkippedDto(skipped: SkippedQuestion): QuizSkippedDto {
   return { question_index: skipped.questionIndex, reasons: skipped.reasons };
+}
+
+function toTraceDto(trace: QuizTrace): QuizTraceDto {
+  return {
+    total_ms: trace.totalMs,
+    read: { ms: trace.read.ms, raw_text: trace.read.rawText, questions: trace.read.questions.map(toExtractedDto) },
+    gate: { complete: trace.gate.complete.map(toCompleteDto), skipped: trace.gate.skipped.map(toSkippedDto) },
+    answer: trace.answer && {
+      ms: trace.answer.ms,
+      mode: trace.answer.mode,
+      raw_text: trace.answer.rawText,
+      tool_calls: trace.answer.toolCalls,
+      search_calls: trace.answer.searchCalls,
+      sources: trace.answer.sources,
+      steps: trace.answer.steps.map(toStepDto),
+    },
+    check: trace.check && { answers: trace.check.answers.map(toAnswerDto), skipped: trace.check.skipped.map(toSkippedDto) },
+  };
+}
+
+function toExtractedDto(question: ExtractedQuestion): QuizExtractedDto {
+  return {
+    question_index: question.questionIndex,
+    stem: question.stem,
+    options: question.options.map(({ label, text }) => ({ label, text })),
+    selection: question.selection,
+    cut_off: question.cutOff,
+    unreadable: question.unreadable,
+  };
+}
+
+function toCompleteDto(question: CompleteQuestion): QuizCompleteDto {
+  return {
+    question_index: question.questionIndex,
+    stem: question.stem,
+    options: question.options.map(({ label, text }) => ({ label, text })),
+    selection: question.selection,
+  };
+}
+
+function toStepDto(step: QuizAgentStep): QuizAgentStepDto {
+  return { tool: step.tool, args: step.args, sources: step.sources, duration_ms: step.durationMs, ...(step.error ? { error: step.error } : {}) };
 }

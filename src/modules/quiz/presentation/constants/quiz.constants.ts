@@ -19,3 +19,6 @@ export const BASE64_WHITESPACE = /\s+/g;
 
 /** `question` (context) length cap: it is a hint for the vault search, not a document. */
 export const MAX_QUIZ_QUESTION_CHARS = 2000;
+
+/** `?trace=` values that turn the trace on; anything else is ignored (as if absent). */
+export const QUIZ_TRACE_ON_VALUES: readonly string[] = ['1', 'true'];

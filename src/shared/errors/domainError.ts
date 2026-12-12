@@ -22,6 +22,11 @@ export class NotFoundError extends DomainError {
   readonly code = ErrorCode.NOT_FOUND;
 }
 
+/** The caller is authenticated but its token may not do this (e.g. quiz trace without ADMIN_TOKEN). */
+export class ForbiddenError extends DomainError {
+  readonly code = ErrorCode.FORBIDDEN;
+}
+
 export class ConflictError extends DomainError {
   readonly code = ErrorCode.CONFLICT;
 }

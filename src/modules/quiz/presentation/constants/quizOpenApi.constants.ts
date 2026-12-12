@@ -1,5 +1,5 @@
-import { MAX_QUIZ_IMAGES, MAX_QUIZ_QUESTION_CHARS, QUIZ_IMAGE_MIME_TYPES } from './quiz.constants';
-import { QuizApiPath, QuizHeader } from '../enums/quiz.enums';
+import { MAX_QUIZ_IMAGES, MAX_QUIZ_QUESTION_CHARS, QUIZ_IMAGE_MIME_TYPES, QUIZ_TRACE_ON_VALUES } from './quiz.constants';
+import { QuizApiPath, QuizHeader, QuizQueryParam } from '../enums/quiz.enums';
 
 const QUIZ_TAG = ['Quiz'];
 const CHAT_AUTH = [{ bearerAuth: [] }];
@@ -24,6 +24,10 @@ export const QUIZ_OPENAPI_PATHS: Readonly<Record<string, Record<string, unknown>
       summary: 'Quiz Answer Agent: ảnh quiz → kiểm tra câu đủ → agentic RAG → { question_index, answers }. Cần CHAT_API_TOKEN.',
       description: 'Câu chụp chưa đủ (thiếu số câu / đề / option, bị cắt, mờ) bị bỏ, không có trong body. 1 câu → object ở root; nhiều câu → mảng. Ảnh captures: 1 GET R2 / ảnh, không ghi gì.',
       security: CHAT_AUTH,
+      parameters: [{
+        name: QuizQueryParam.TRACE, in: 'query', required: false, schema: { type: 'string', enum: QUIZ_TRACE_ON_VALUES },
+        description: 'Bật trace từng bước (chỉ ADMIN_TOKEN). Body thành { result: <body 200/422 như thường>, trace: { total_ms, read, gate, answer, check } }, status giữ nguyên.',
+      }],
       requestBody: {
         required: true,
         content: {
@@ -49,6 +53,7 @@ export const QUIZ_OPENAPI_PATHS: Readonly<Record<string, Record<string, unknown>
         200: { description: 'Đáp án các câu đủ', headers: HEADERS, content: { 'application/json': { schema: { oneOf: [ANSWER_PAIR, { type: 'array', items: ANSWER_PAIR }] } } } },
         400: { description: 'Body sai (không có ảnh, quá nhiều ảnh, mime / base64 / captures sai)' },
         401: { description: 'Thiếu hoặc sai CHAT_API_TOKEN' },
+        403: { description: '?trace=1 mà token không phải ADMIN_TOKEN (hoặc server chưa đặt ADMIN_TOKEN)' },
         404: { description: 'captures trỏ tới ảnh không tồn tại' },
         413: { description: 'Body / ảnh quá lớn' },
         422: {

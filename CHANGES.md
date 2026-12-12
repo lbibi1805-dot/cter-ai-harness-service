@@ -1,3 +1,16 @@
+# Thay đổi: Quiz trace `POST /api/quiz/answer?trace=1` (12/12/2026)
+
+> Trạng thái: **chưa commit** · Plan: `planning/planning-07122026-quiz-answer-agent/04-trace-view.md` · Không env mới
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | `?trace=1` (hoặc `true`) → body `{ result: <body 200/422 như cũ>, trace: { total_ms, read, gate, answer, check } }`, status giữ nguyên | Không bật → contract không đổi |
+| 2 | Trace **chỉ với `ADMIN_TOKEN`**: token khác hoặc server không đặt `ADMIN_TOKEN` → **403** (fail-closed) | Lỗi mới `ForbiddenError` / `ErrorCode.FORBIDDEN` → 403 trong `shared/errors` + `httpErrorStatus.constants.ts` |
+| 3 | `QuizAnswerService.answer(request, options)` luôn dựng `trace` (JSON stage ①, gate, text thô + tool step của agent, kiểm tra cuối, thời gian từng bước); mapper chỉ gửi khi được yêu cầu | `QuizAgentReply.steps` mới (adapter map từ `AgentRunResult.steps`) |
+| 4 | OpenAPI: tham số `trace`, response 403 | `quizOpenApi.constants.ts` |
+
+Test: `tests/unit/modules/quiz/quiz.routes.test.ts` thêm TR1–TR4 + trace single-shot; quiz + shared 197/197 pass. Toàn bộ unit: 1341/1345 — 3 test dataset/polling timeout khi chạy song song (chạy riêng pass), `promptSources` báo `system-prompt.md` lỗi thời (có sẵn, không liên quan).
+
 # Thay đổi: Lưu file dữ liệu gửi kèm câu hỏi trên user message (`messages.attachments`, migration 012) (01/12/2026)
 
 > Trạng thái: **chưa commit** · Không có plan riêng (yêu cầu trực tiếp 01/12) · Không env mới

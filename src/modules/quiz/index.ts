@@ -25,12 +25,12 @@ export function createQuizModule(config: QuizModuleConfig, deps: QuizModuleDeps)
       ...(deps.now ? { now: deps.now } : {}),
     },
   );
-  return { router: new Router(createQuizRoutes(new QuizController(service)), [config.chatApiToken, config.adminToken]), service };
+  return { router: new Router(createQuizRoutes(new QuizController(service, config.adminToken)), [config.chatApiToken, config.adminToken]), service };
 }
 
 export { QuizAnswerService } from './application/quizAnswer.service';
 export { QuizAnswerMode, QuizOutcome } from './application/enums/quizAnswer.enums';
 export type * from './application/interfaces/quizAnswer.interface';
 export * from './domain';
-export { QuizApiPath, QuizHeader, QuizErrorCode } from './presentation/enums/quiz.enums';
+export { QuizApiPath, QuizHeader, QuizErrorCode, QuizQueryParam } from './presentation/enums/quiz.enums';
 export { QUIZ_OPENAPI_PATHS } from './presentation/constants/quizOpenApi.constants';
