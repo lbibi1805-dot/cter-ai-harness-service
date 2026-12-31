@@ -19,6 +19,7 @@ import type { AIProvider } from '../../modules/ai';
 import type { AuxTimeouts, ContextSettings } from '../../modules/context';
 import type { AnswerCompletenessSettings, ChatLimits } from '../../modules/chat';
 import type { PromptRegistry } from '../../modules/prompts';
+import type { QuizAutoConfig } from '../../modules/quiz';
 
 export interface ContextAppConfig {
   /** CONVERSATION_STORE_ENABLED: server-side conversations + context engineering on /api/chat and /api/c4. */
@@ -94,6 +95,8 @@ export interface AppConfig {
   storage: ObjectStorageSettings;
   /** CAPTURE_* (/api/captures for the cter-capture-client web app); absent = disabled. */
   capture?: CaptureSettings;
+  /** QUIZ_AUTO_* (planning-30122026-ldb-capture-quiz-answer): auto-answer capture uploads; on by default. */
+  quizAuto?: QuizAutoConfig;
   /** STARLINGUIDE_* (planning-15112026-starlinguide-push): push new capture photos to Starlinguide; absent = off. */
   starlinguide?: StarlinguideSettings;
   /** DATASET_* (planning-29112026-tabular-ingest-eda): tabular ingest / Inspect / EDA / modelling; off by default. */

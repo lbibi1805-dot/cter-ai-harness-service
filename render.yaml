@@ -108,6 +108,12 @@ services:
         value: 30
       - key: CAPTURE_TRIGGER_MIN_INTERVAL_MS
         value: 3000
+      # Quiz auto-answer on capture uploads (planning-30122026-ldb-capture-quiz-answer): on by default (1); 0 = rollback.
+      # Uses the existing app bucket prefix quiz-auto/ (no new bucket/secret). Needs CAPTURE_API_KEY, CHAT_API_TOKEN, AI key.
+      - key: QUIZ_AUTO_ENABLED
+        value: "1"
+      - key: QUIZ_AUTO_FOLDERS            # default = CAPTURE_TRIGGER_FOLDER (ldb) when the trigger relay is on
+        value: ldb
       # ── Starlinguide push (planning-15112026-starlinguide-push): NEW capture uploads → Starlinguide Partner API. ──
       # Unset base URL = off. Set it without the secret or the emails = the service refuses to start.
       - key: STARLINGUIDE_API_BASE_URL   # prod URL sent by Starlinguide (UAT: https://api.solve.vn/starlinguide-uat)

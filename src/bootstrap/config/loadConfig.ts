@@ -20,6 +20,8 @@ import { readEssayConfig } from './readers/essayConfig.reader';
 import { readAnswerConfig } from './readers/answerConfig.reader';
 import { readDatasetConfig } from './readers/datasetConfig.reader';
 import { readDevicePushConfig } from './readers/devicePushConfig.reader';
+import { readQuizAutoConfig } from './readers/quizAutoConfig.reader';
+import { QUIZ_AUTO_DEFAULT_FOLDER } from '../../modules/quiz';
 import { DEFAULT_HISTORY_ASSISTANT_TURN_MAX_CHARS } from '../../modules/ai';
 import { DEFAULT_AGENT_BUDGET } from '../../modules/agent/domain/constants/agentBudget.constants';
 import { DEFAULT_DIAGRAM_CONNECTIVITY_CHECK } from '../../modules/c4';
@@ -30,6 +32,7 @@ import { parseStorageProvider } from '../../shared/database/helpers/database.hel
 export function loadConfig(): AppConfig {
   const storage = readStorageConfig();
   const dataset = readDatasetConfig();
+  const capture = readCaptureConfig(storage);
   return {
     http: {
       port: readInt('API_PORT', DEFAULT_API_PORT),
@@ -73,7 +76,8 @@ export function loadConfig(): AppConfig {
       databaseUrl: readOptionalString('DATABASE_URL'),
     },
     storage,
-    capture: readCaptureConfig(storage),
+    capture,
+    quizAuto: readQuizAutoConfig(!!capture.trigger?.enabled, capture.trigger?.folder ?? QUIZ_AUTO_DEFAULT_FOLDER),
     starlinguide: readStarlinguideConfig(),
     dataset,
     devicePush: readDevicePushConfig(),

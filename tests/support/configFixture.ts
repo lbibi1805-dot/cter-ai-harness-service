@@ -4,6 +4,7 @@ import type { AppConfig } from '../../src/bootstrap/interfaces/appConfig.interfa
 import { StorageProvider } from '../../src/shared/database/enums/database.enums';
 import { AIProvider, OPENROUTER_DEFAULT_BASE_URL, type AiConfig, type PerProvider } from '../../src/modules/ai';
 import { DEFAULT_RERANK_CONFIG } from '../../src/modules/rerank/domain/constants/rerankConfig.constants';
+import { DEFAULT_QUIZ_AUTO_CONFIG } from '../../src/modules/quiz';
 
 const TEST_AI_TIMEOUT_MS = 5_000;
 const TEST_POLL_INTERVAL_MS = 60_000;
@@ -57,6 +58,7 @@ export function buildTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     c4: { plantUmlServerUrl: 'http://127.0.0.1:1/plantuml', includeBase: 'stdlib', deadlineMs: 60_000, callTimeoutMs: 30_000, maxElements: 12, showLegend: false },
     database: { provider: StorageProvider.FILE },
     storage: { r2: null, localDir: './data/test-object-store' },
+    quizAuto: { ...DEFAULT_QUIZ_AUTO_CONFIG, folders: [...DEFAULT_QUIZ_AUTO_CONFIG.folders] },
     context: {
       conversationStoreEnabled: false,
       canvasContextEnabled: false,

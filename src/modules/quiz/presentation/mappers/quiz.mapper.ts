@@ -19,6 +19,7 @@ import {
 } from '../constants/quiz.constants';
 import type { QuizAgentStepDto, QuizAnswerDto, QuizCompleteDto, QuizExtractedDto, QuizResultDto, QuizSkippedDto, QuizTraceDto, RawQuizCapture, RawQuizImage } from '../dto/quiz.dto';
 import { QuizErrorCode, QuizHeader, QuizQueryParam } from '../enums/quiz.enums';
+import { isAdminAuthorized } from '../helpers/quizAuth.helper';
 import type { QuizHttpResponse } from '../interfaces/quizResponse.interface';
 
 /** Shape validation of a `POST /api/quiz/answer` body (02 §1); 400 / 413 on a bad body. */
@@ -51,7 +52,7 @@ export function toQuizAnswerRequest(body: unknown): QuizAnswerRequest {
  */
 export function toQuizAnswerOptions(req: IncomingMessage, query: QueryParams, adminToken: string | undefined): QuizAnswerOptions {
   const trace = QUIZ_TRACE_ON_VALUES.includes((query[QuizQueryParam.TRACE] ?? '').trim().toLowerCase());
-  const admin = !!adminToken && req.headers[HttpHeader.AUTHORIZATION] === `Bearer ${adminToken}`;
+  const admin = isAdminAuthorized(req.headers[HttpHeader.AUTHORIZATION], adminToken);
   return { trace, admin };
 }
 
@@ -111,7 +112,7 @@ function toSkippedDto(skipped: SkippedQuestion): QuizSkippedDto {
   return { question_index: skipped.questionIndex, reasons: skipped.reasons };
 }
 
-function toTraceDto(trace: QuizTrace): QuizTraceDto {
+export function toTraceDto(trace: QuizTrace): QuizTraceDto {
   return {
     total_ms: trace.totalMs,
     read: { ms: trace.read.ms, raw_text: trace.read.rawText, questions: trace.read.questions.map(toExtractedDto) },

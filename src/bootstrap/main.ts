@@ -16,7 +16,7 @@ import { createConversationStoreModule } from '../modules/conversation-store';
 import { createContextModule } from '../modules/context';
 import { createRoutingModule } from '../modules/routing';
 import { createCaptureModule, type CaptureService } from '../modules/capture';
-import { createQuizModule } from '../modules/quiz';
+import { QUIZ_AUTO_HYDRATE_WAIT_MS, createQuizModule } from '../modules/quiz';
 import { DEFAULT_DATASET_LIMITS, createDatasetModule } from '../modules/dataset';
 import { readDatasetConfig } from './config/readers/datasetConfig.reader';
 import { readDevicePushConfig } from './config/readers/devicePushConfig.reader';
@@ -231,8 +231,27 @@ export async function main(): Promise<void> {
       model: ai.catalog.defaultModel(AIProvider.OPENAI),
       aiConfigured: isProviderConfigured(AIProvider.OPENAI),
     },
-    { invocation: ai.invocation, agent: agent.prompted, captures: captureService },
+    {
+      invocation: ai.invocation,
+      agent: agent.prompted,
+      captures: captureService,
+      storage,
+      auto: config.quizAuto,
+      triggerWindow: capture?.trigger ?? null,
+    },
   );
+  // planning-30122026-ldb-capture-quiz-answer: capture uploads also feed the quiz auto-answer sink (next to Starlinguide).
+  if (quiz.autoSink && capture?.service) capture.service.addSink(quiz.autoSink);
+  // Load `quiz-auto/` records/traces before the first request; a slow or failing R2 never blocks startup.
+  if (quiz.autoReady) {
+    await Promise.race([
+      quiz.autoReady.then(() => undefined),
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, QUIZ_AUTO_HYDRATE_WAIT_MS);
+        timer.unref?.();
+      }),
+    ]);
+  }
 
   // Harness → Watchy push (planning-30112026-watchy-socket-push): WebSocket hub in RAM, never Neon / R2 / Pinecone.
   const devicePush = createDevicePushModule(config.devicePush ?? readDevicePushConfig(), { adminToken: config.http.adminToken });

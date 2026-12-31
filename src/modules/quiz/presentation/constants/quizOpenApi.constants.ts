@@ -66,4 +66,57 @@ export const QUIZ_OPENAPI_PATHS: Readonly<Record<string, Record<string, unknown>
       },
     },
   },
+  [QuizApiPath.AUTO_RESULTS]: {
+    get: {
+      tags: QUIZ_TAG,
+      summary: 'Quiz auto-answer results (RAM ring + R2 quiz-auto/). Chỉ ADMIN_TOKEN.',
+      description: 'Trả record mới nhất khi không có `after`; có `after=<seq>` thì trả record có `seq > after` theo thứ tự tăng dần. Record đổi trạng thái được cấp `seq` mới nên client upsert theo `id`. Khi QUIZ_AUTO_ENABLED=0 vẫn trả 200 với enabled=false và danh sách rỗng.',
+      security: CHAT_AUTH,
+      parameters: [
+        { name: QuizQueryParam.AFTER, in: 'query', required: false, schema: { type: 'integer', minimum: 0 }, description: 'Chỉ lấy record có seq > after (cursor lần poll trước)' },
+        { name: QuizQueryParam.LIMIT, in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        { name: QuizQueryParam.FOLDER, in: 'query', required: false, schema: { type: 'string' }, description: 'Lọc theo folder capture' },
+        { name: QuizQueryParam.STATUS, in: 'query', required: false, schema: { type: 'string', enum: ['queued', 'running', 'answered', 'incomplete', 'failed'] } },
+      ],
+      responses: {
+        200: { description: '{ enabled, results, cursor, hasMore, stats }', content: { 'application/json': { schema: { type: 'object' } } } },
+        400: { description: 'Query sai (after/limit không phải số, status lạ)' },
+        401: { description: 'Thiếu hoặc sai token' },
+        403: { description: 'Token không phải ADMIN_TOKEN (hoặc server chưa đặt ADMIN_TOKEN)' },
+      },
+    },
+  },
+  [`${QuizApiPath.AUTO_RESULTS}/{id}`]: {
+    get: {
+      tags: QUIZ_TAG,
+      summary: 'Chi tiết một record auto-answer; ?trace=1 kèm trace 4 bước (ADMIN_TOKEN).',
+      security: CHAT_AUTH,
+      parameters: [
+        { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+        { name: QuizQueryParam.TRACE, in: 'query', required: false, schema: { type: 'string', enum: QUIZ_TRACE_ON_VALUES }, description: 'Kèm trace (đọc RAM hoặc R2 quiz-auto/traces/{id}.json)' },
+      ],
+      responses: {
+        200: { description: '{ result } hoặc { result, trace } khi ?trace=1', content: { 'application/json': { schema: { type: 'object' } } } },
+        401: { description: 'Thiếu hoặc sai token' },
+        403: { description: 'Token không phải ADMIN_TOKEN' },
+        404: { description: 'Không có record với id này' },
+      },
+    },
+  },
+  [`${QuizApiPath.AUTO_RESULTS}/{id}/retry`]: {
+    post: {
+      tags: QUIZ_TAG,
+      summary: 'Chạy lại một record (tạo record queued mới cho cùng capture; ADMIN_TOKEN).',
+      security: CHAT_AUTH,
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      responses: {
+        200: { description: '{ result: <record queued mới> }', content: { 'application/json': { schema: { type: 'object' } } } },
+        401: { description: 'Thiếu hoặc sai token' },
+        403: { description: 'Token không phải ADMIN_TOKEN' },
+        404: { description: 'Không có record với id này' },
+        409: { description: 'Ảnh của record đã bị xoá (imageDeleted=true)' },
+        503: { description: 'QUIZ_AUTO_ENABLED=0' },
+      },
+    },
+  },
 };

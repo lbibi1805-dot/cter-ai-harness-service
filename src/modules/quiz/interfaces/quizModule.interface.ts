@@ -1,7 +1,10 @@
 import type { Router } from '../../../shared/http/router';
+import type { ObjectStorage } from '../../../shared/storage';
 import type { AIInvocationService, AIProvider } from '../../ai';
 import type { PromptedAgentService } from '../../agent';
+import type { CaptureImageSink } from '../../capture';
 import type { QuizAnswerService } from '../application/quizAnswer.service';
+import type { QuizAutoConfig, QuizAutoHydrateResult, QuizTriggerWindowPort } from '../application/interfaces/quizAuto.interface';
 import type { QuizAgentPort, QuizImageSourcePort, QuizModelPort } from '../application/interfaces/quizAnswer.interface';
 import type { CaptureKeyReader } from '../infrastructure/interfaces/quizModel.interface';
 
@@ -23,6 +26,12 @@ export interface QuizModuleDeps {
   agent: PromptedAgentService;
   /** Capture service (null = capture module off: requests with `captures` → 503). */
   captures: CaptureKeyReader | null;
+  /** Object storage of the app bucket for `quiz-auto/` records + traces; absent = auto results are RAM-only. */
+  storage?: ObjectStorage;
+  /** `QUIZ_AUTO_*` settings (planning-30122026); absent = auto-answer routes are not mounted. */
+  auto?: QuizAutoConfig;
+  /** Capture trigger relay (CaptureTriggerQueue satisfies it); null/absent = trigger off, F4 skipped. */
+  triggerWindow?: QuizTriggerWindowPort | null;
   /** Test hooks. */
   model?: QuizModelPort;
   agentPort?: QuizAgentPort;
@@ -33,4 +42,8 @@ export interface QuizModuleDeps {
 export interface QuizModule {
   router: Router;
   service: QuizAnswerService;
+  /** Non-null only when auto-answer is fully wired; wire with `capture.service.addSink(autoSink)`. */
+  autoSink: CaptureImageSink | null;
+  /** Resolves when the boot hydrate from R2 finishes (present only when auto-answer is wired). */
+  autoReady?: Promise<QuizAutoHydrateResult>;
 }

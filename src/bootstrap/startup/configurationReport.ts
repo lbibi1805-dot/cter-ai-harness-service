@@ -141,6 +141,14 @@ const PUBLIC_CONFIG_ENTRIES: readonly PublicConfigEntry[] = [
   ['CAPTURE_R2_BUCKET', (c) => (c.capture ? c.capture.storage.r2?.bucket ?? null : undefined)],
   ['CAPTURE_URL_TTL_SECONDS', (c) => c.capture?.urlTtlSeconds],
   ['CAPTURE_MAX_IMAGE_MB', (c) => (c.capture ? Math.round(c.capture.maxImageBytes / (1024 * 1024)) : undefined)],
+  // Quiz auto-answer (planning-30122026-ldb-capture-quiz-answer): flags and limits only, never secrets
+  ['QUIZ_AUTO_ENABLED', (c) => c.quizAuto?.enabled],
+  ['QUIZ_AUTO_FOLDERS', (c) => c.quizAuto?.folders.join(',')],
+  ['QUIZ_AUTO_TRIGGER_WINDOW_MS', (c) => c.quizAuto?.triggerWindowMs],
+  ['QUIZ_AUTO_MAX_PENDING', (c) => c.quizAuto?.maxPending],
+  ['QUIZ_AUTO_HISTORY_SIZE', (c) => c.quizAuto?.historySize],
+  ['QUIZ_AUTO_TTL_MINUTES', (c) => (c.quizAuto ? Math.round(c.quizAuto.ttlMs / 60_000) : undefined)],
+  ['QUIZ_AUTO_JOB_TIMEOUT_MS', (c) => c.quizAuto?.jobTimeoutMs],
   // Starlinguide push (new capture uploads → Starlinguide Partner API); never the secret or the emails
   ['STARLINGUIDE_ENABLED', (c) => !!c.starlinguide],
   ['STARLINGUIDE_HOST', (c) => (c.starlinguide ? starlinguideHost(c.starlinguide.baseUrl) : undefined)],

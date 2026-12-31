@@ -23,6 +23,7 @@ export function createCaptureModule(settings: CaptureSettings, deps: CaptureModu
       now: deps.now ?? Date.now,
       ...(deps.sink ? { sink: deps.sink } : {}),
     });
+    for (const sink of deps.sinks ?? []) service.addSink(sink);
     logger.info(`[capture] enabled · storage ${storage.location}${settings.sharedBucket ? ' (shared main bucket, prefix captures/)' : ''}`);
   } else {
     logger.info('[capture] CAPTURE_API_KEY not set — /api/captures disabled');
@@ -38,7 +39,7 @@ export function createCaptureModule(settings: CaptureSettings, deps: CaptureModu
     settings.publicViewFolder,
     trigger,
   );
-  return { service, router: new Router(createCaptureRoutes(controller), undefined) };
+  return { service, trigger, router: new Router(createCaptureRoutes(controller), undefined) };
 }
 
 export { CaptureService } from './application/capture.service';
@@ -48,4 +49,4 @@ export { CaptureApiPath } from './presentation/enums/capture.enums';
 export type { CaptureImageSink, CaptureStoredImage } from './application/interfaces/captureImageSink.interface';
 export type { CaptureKeys } from './presentation/interfaces/captureKeys.interface';
 export { hasCaptureAccess, presentedKey } from './presentation/helpers/captureAuth.helper';
-export { normalizeFolder, parseBatchIndex } from './domain';
+export { CaptureMimeType, normalizeFolder, parseBatchIndex } from './domain';

@@ -23,7 +23,7 @@ import type {
   CaptureListView,
   CaptureServiceOptions,
 } from './interfaces/captureService.interface';
-import { NO_CAPTURE_SINK, type CaptureImageSink, type CaptureStoredImage } from './interfaces/captureImageSink.interface';
+import type { CaptureImageSink, CaptureStoredImage } from './interfaces/captureImageSink.interface';
 
 /**
  * Photo capture use cases: one person uploads photos of paper exercises into numbered batches per folder
@@ -33,12 +33,20 @@ import { NO_CAPTURE_SINK, type CaptureImageSink, type CaptureStoredImage } from 
  */
 export class CaptureService {
   private readonly catalog = new CaptureCatalog();
+  private readonly sinks: CaptureImageSink[] = [];
   private loading: Promise<void> | null = null;
 
   constructor(
     private readonly storage: ObjectStorage,
     private readonly options: CaptureServiceOptions,
-  ) {}
+  ) {
+    if (options.sink) this.sinks.push(options.sink);
+  }
+
+  /** Adds another listener (e.g. quiz auto-answer) next to the one passed in the options. */
+  addSink(sink: CaptureImageSink): void {
+    this.sinks.push(sink);
+  }
 
   get storageLocation(): string {
     return this.storage.location;
@@ -153,12 +161,14 @@ export class CaptureService {
     this.loading = null;
   }
 
-  /** A listener failure never fails the upload or delete. */
+  /** A listener failure never fails the upload or delete, nor the other listeners. */
   private notify(call: (sink: CaptureImageSink) => void): void {
-    try {
-      call(this.options.sink ?? NO_CAPTURE_SINK);
-    } catch (err) {
-      logger.warn(`[capture] image listener failed: ${errorMessage(err)}`);
+    for (const sink of this.sinks) {
+      try {
+        call(sink);
+      } catch (err) {
+        logger.warn(`[capture] image listener failed: ${errorMessage(err)}`);
+      }
     }
   }
 

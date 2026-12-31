@@ -36,7 +36,13 @@ interface PendingCommand {
 export class CaptureTriggerQueue {
   private pending: PendingCommand | null = null;
   private lastAcceptedMs: number | null = null;
+  private lastTakenAtMs: number | null = null;
   private sequence = 0;
+
+  /** Batch index the tool uploads into (the `CAPTURE_TRIGGER_BATCH_INDEX` this queue was built with). */
+  get batchIndex(): number {
+    return this.settings.index;
+  }
 
   constructor(
     private readonly settings: CaptureTriggerSettings,
@@ -72,6 +78,21 @@ export class CaptureTriggerQueue {
     const slot = this.pending;
     if (!slot) return null;
     this.pending = null;
-    return slot.expiresAtMs > this.now() ? slot.command : null;
+    const nowMs = this.now();
+    if (slot.expiresAtMs <= nowMs) return null;
+    // The tool just took the command: photos uploaded from now on belong to this trigger.
+    this.lastTakenAtMs = nowMs;
+    return slot.command;
+  }
+
+  /** True when a live trigger command was taken within `ms` (ms <= 0 disables the window check). */
+  takenWithin(ms: number): boolean {
+    if (ms <= 0) return true;
+    return this.lastTakenAtMs !== null && this.now() - this.lastTakenAtMs <= ms;
+  }
+
+  /** Same as takenWithin; structural match for the quiz module's trigger-window port. */
+  wasTriggeredWithin(ms: number): boolean {
+    return this.takenWithin(ms);
   }
 }
