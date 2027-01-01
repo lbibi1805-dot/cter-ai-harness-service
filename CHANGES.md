@@ -1,3 +1,16 @@
+# Thay đổi: Index vault không còn lỗi "maximum input length is 8192 tokens" (01/01/2027)
+
+> Trạng thái: **chưa commit, chưa deploy** · Không env mới, không đổi schema
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | Note `.excalidraw.md`: `chunkDocument` chỉ index phần chữ (Text Elements), bỏ khối `## Drawing` (`json` / `compressed-json`) | Khối JSON không có dòng trống nên trước đây thành một chunk khổng lồ → API embedding từ chối → file `failed`. File gốc trên R2 không đổi |
+| 2 | Đoạn văn ước lượng > `PARAGRAPH_MAX_TOKENS` (2000) được cắt thành mảnh ≤ `CHUNK_MAX_TOKENS` (800): ưu tiên xuống dòng, rồi khoảng trắng, rồi cắt cứng | Đoạn ngắn hơn giữ nguyên để chunk id của file đã index không bị lệch |
+
+Sau khi deploy: bấm **Reindex** để chạy lại file `failed`. Note Excalidraw đã index từ trước vẫn giữ vector của phần drawing cho tới khi xoá + upload lại.
+
+Kiểm tra: 6 test mới trong `markdownChunker.test.ts`; chạy chunker trên 3143 note thật: chunk dài nhất 8056 ký tự, 0 chunk drawing.
+
 # Thay đổi: Covestro interview stream câu trả lời + chữ đầu tiên nhanh hơn (01/01/2027)
 
 > Trạng thái: **chưa commit, chưa deploy** · Plan: `planning/planning-31122026-covestro-interview-skill/` · Không env mới

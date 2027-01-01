@@ -24,6 +24,13 @@ export const CHUNK_MAX_TOKENS = 800;
 
 export const CHUNK_OVERLAP_TOKENS = 100;
 
+/**
+ * A single paragraph above this estimate is cut into CHUNK_MAX_TOKENS pieces: embedding models reject
+ * long inputs (OpenAI 8192 real tokens, Gemini ~2048) and dense text has far fewer than 4 chars per token.
+ * Paragraphs below it stay whole, so the chunk ids of already indexed files do not shift.
+ */
+export const PARAGRAPH_MAX_TOKENS = 2000;
+
 /** Rough token estimate used for chunk sizing (no tokenizer dependency). */
 export const CHARS_PER_TOKEN = 4;
 

@@ -326,7 +326,7 @@ flowchart TD
     F --> I[Delete chunks<br/>from Pinecone]
     I --> J[Update manifest]
     G --> K[Parse markdown<br/>sections]
-    K --> L[Chunk text<br/>800 tokens + overlap]
+    K --> L[Chunk text<br/>800 tokens + overlap<br/>bỏ drawing Excalidraw, cắt đoạn quá dài]
     L --> M[Embed chunks<br/>Gemini/OpenAI]
     M --> N[Upsert to<br/>Pinecone]
     N --> O[Mark indexed: true]

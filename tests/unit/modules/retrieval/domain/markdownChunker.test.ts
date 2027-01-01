@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { chunkDocument, chunkSection, makeChunk, parseMarkdownSections } from '../../../../../src/modules/retrieval/domain/markdownChunker';
+import { CHARS_PER_TOKEN, CHUNK_MAX_TOKENS, PARAGRAPH_MAX_TOKENS } from '../../../../../src/modules/retrieval/domain/constants/retrieval.constants';
 import { chunkId } from '../../../../../src/modules/vault/domain';
 
 describe('markdownChunker', () => {
@@ -105,6 +106,44 @@ describe('markdownChunker', () => {
       const chunks = chunk(long);
       expect(chunks.length).toBeGreaterThan(1);
       expect(chunks.every((c: { text: string }) => c.text.length > 0)).toBe(true);
+    });
+  });
+
+  // ── inputs the embedding model rejects ──────────────────────────────
+  describe('long paragraphs', () => {
+    const split = (text: string) => chunkSection(text, 'a.md', 'H', '', () => 'id');
+
+    it('cuts one huge paragraph into pieces within the limit, losing nothing', () => {
+      const text = Array.from({ length: 3000 }, (_, i) => `row ${i}`).join('\n');
+      const chunks = split(text);
+      expect(chunks.length).toBeGreaterThan(1);
+      expect(chunks.every((c) => c.text.length <= CHUNK_MAX_TOKENS * CHARS_PER_TOKEN)).toBe(true);
+      expect(chunks.map((c) => c.text).join('')).toBe(text);
+    });
+
+    it('hard-cuts text without separators and keeps surrogate pairs whole', () => {
+      const text = 'a' + '😀'.repeat(6000);
+      const chunks = split(text);
+      expect(chunks.map((c) => c.text).join('')).toBe(text);
+      expect(chunks.every((c) => !/[\uD800-\uDBFF]$/.test(c.text))).toBe(true);
+    });
+
+    it('keeps a paragraph the model accepts whole (chunk ids of indexed files do not shift)', () => {
+      const text = 'x'.repeat(PARAGRAPH_MAX_TOKENS * CHARS_PER_TOKEN);
+      expect(split(text).map((c) => c.text)).toEqual([text]);
+    });
+  });
+
+  describe('Excalidraw notes', () => {
+    const note = (fence: string) => ['---', 'tags: [excalidraw]', '---', '# Excalidraw Data', '', '## Text Elements', 'RDS Proxy ^e63bddaf', '', '%%', '## Drawing', '```' + fence, '{"elements":[1]}', '```', '%%'].join('\n');
+
+    it.each(['json', 'compressed-json'])('indexes the text elements, not the %s drawing', (fence) => {
+      const chunks = chunkDocument('d/c19.excalidraw.md', note(fence), () => 'id');
+      expect(chunks.map((c) => [c.heading, c.text])).toEqual([['Text Elements', 'RDS Proxy ^e63bddaf']]);
+    });
+
+    it('leaves a "## Drawing" section of a normal note alone', () => {
+      expect(chunkDocument('d/c19.md', note('json'), () => 'id').map((c) => c.heading)).toEqual(['Text Elements', 'Drawing']);
     });
   });
 });

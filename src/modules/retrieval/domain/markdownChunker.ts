@@ -3,7 +3,7 @@ import { CHARS_PER_TOKEN, CHUNK_MAX_TOKENS } from './constants/retrieval.constan
 import type { IndexedChunk } from './interfaces/retrieval.interface';
 import { MarkdownSection, ChunkIdFactory } from './interfaces/markdownChunker.interface';
 import { PARAGRAPH_JOINER, H2_PREFIX, H1_PREFIX, MARKDOWN_EXTENSION, PARAGRAPH_BREAK } from './constants/markdownChunker.constants';
-import { trailingOverlap } from './helpers/markdownChunker.helper';
+import { dropDrawingData, splitLongParagraph, trailingOverlap } from './helpers/markdownChunker.helper';
 
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN);
@@ -45,9 +45,10 @@ export function parseMarkdownSections(content: string): MarkdownSection[] {
 
 /** Chunks a whole (already normalized) document; a heading-less file becomes one titled section. */
 export function chunkDocument(source: string, normalizedContent: string, nextId: ChunkIdFactory): IndexedChunk[] {
-  const sections = parseMarkdownSections(normalizedContent);
-  if (sections.length === 0 && normalizedContent.trim()) {
-    return chunkSection(normalizedContent.trim(), source, path.basename(source, MARKDOWN_EXTENSION), '', nextId);
+  const content = dropDrawingData(source, normalizedContent);
+  const sections = parseMarkdownSections(content);
+  if (sections.length === 0 && content.trim()) {
+    return chunkSection(content.trim(), source, path.basename(source, MARKDOWN_EXTENSION), '', nextId);
   }
   return sections.flatMap((section) => chunkSection(section.content, source, section.heading, section.parentHeading, nextId));
 }
@@ -56,6 +57,7 @@ export function chunkDocument(source: string, normalizedContent: string, nextId:
  * A section that fits CHUNK_MAX_TOKENS stays whole. Larger ones are packed
  * paragraph by paragraph, and each new chunk repeats the previous chunk's
  * trailing paragraphs (up to CHUNK_OVERLAP_TOKENS) for context continuity.
+ * A paragraph too long for the embedding model is cut into pieces first.
  */
 export function chunkSection(
   text: string,
@@ -70,7 +72,7 @@ export function chunkSection(
   let current: string[] = [];
   let currentTokens = 0;
 
-  for (const paragraph of text.split(PARAGRAPH_BREAK).filter((p) => p.trim().length > 0)) {
+  for (const paragraph of text.split(PARAGRAPH_BREAK).filter((p) => p.trim().length > 0).flatMap(splitLongParagraph)) {
     const paragraphTokens = estimateTokens(paragraph);
     if (currentTokens + paragraphTokens > CHUNK_MAX_TOKENS && current.length > 0) {
       chunks.push(makeChunk(current.join(PARAGRAPH_JOINER), source, heading, parentHeading, nextId()));
