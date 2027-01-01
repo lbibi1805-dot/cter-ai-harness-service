@@ -3,7 +3,7 @@ import { logger } from '../../../shared/logging/logger';
 import { attempt } from '../../../shared/resilience/attempt';
 import { AnswerMode, type Answerer, type AnswerResult } from '../../agent/domain';
 import { EssayRequestMode, EssayTrigger, detectEssayQuestion, type EssayDetails, type EssayRequestOptions } from '../../essay';
-import { UnsupportedModelError, perProvider, type AnswerStream, type ModelCatalog } from '../../ai';
+import { AttemptOutcome, UnsupportedModelError, perProvider, type AnswerStream, type ModelCatalog } from '../../ai';
 import { stripTrailingReferences } from '../../retrieval/application/citationPrompt.builder';
 import { fencePlantUmlBlocks } from '../../../shared/text';
 import { WORKSPACE_ANSWER_MODEL } from './constants/directAnswer.constants';
@@ -60,18 +60,37 @@ export class ChatService {
 
     const label = `chat-api-${Date.now()}-${++this.sequence}`;
     const started = Date.now();
+    let ttftMs: number | undefined;
+    const timedStream: AnswerStream | undefined = stream && {
+      ...stream,
+      delta: (text) => {
+        ttftMs ??= Date.now() - started;
+        stream.delta(text);
+      },
+    };
 
     // Skill routing (planning-31122026-covestro-interview-skill): short-circuit to PromptedAgentService.
     if (question.skill && this.options.prompted && this.options.skills) {
       const skillAnswer = await runSkill({
         skill: question.skill, provider, model, content: question.content, label,
         prompted: this.options.prompted, skills: this.options.skills,
+        ...(timedStream ? { stream: timedStream } : {}),
       });
       if (skillAnswer) {
         const durationMs = Date.now() - started;
-        const result = { ...skillAnswer, text: fencePlantUmlBlocks(stripTrailingReferences(skillAnswer.text)) };
+        const usage = skillAnswer.agent?.usage;
+        const result = {
+          ...skillAnswer,
+          text: fencePlantUmlBlocks(stripTrailingReferences(skillAnswer.text)),
+          timings: {
+            ...(ttftMs !== undefined ? { ttftMs } : {}),
+            totalMs: durationMs,
+            attempts: [{ model: skillAnswer.model, outcome: AttemptOutcome.OK, ms: durationMs }],
+            ...(usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } : {}),
+          },
+        };
         const sources = buildAnswerSources(result);
-        logger.info(`[chat-api] ${label} skill:${question.skill} answered with ${provider}/${result.model} in ${durationMs}ms`);
+        logger.info(`[chat-api] ${label} skill:${question.skill} answered with ${provider}/${result.model} in ${durationMs}ms${ttftMs !== undefined ? `, ttft ${ttftMs}ms` : ''}`);
         return { question, model, answer: result, durationMs, sources };
       }
       logger.info(`[chat-api] ${label} skill:${question.skill} not handled — falling through to normal path`);
@@ -104,14 +123,6 @@ export class ChatService {
     const answerMode = datasets?.forceAgent ? AnswerMode.AGENT : mode;
     const extraTools = [...(turn?.agentTools ?? []), ...(datasets?.tools ?? [])];
 
-    let ttftMs: number | undefined;
-    const timedStream: AnswerStream | undefined = stream && {
-      ...stream,
-      delta: (text) => {
-        ttftMs ??= Date.now() - started;
-        stream.delta(text);
-      },
-    };
     const essay = essayOptions ? this.options.essay! : null;
     // A workspace command (context v2 — 07 I9) or `/inspect` (no LLM, Q5) has its answer already: no model call.
     const direct = turn?.directAnswer ?? datasets?.directAnswer;

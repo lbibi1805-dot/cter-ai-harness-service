@@ -12,6 +12,8 @@ export interface AgentRunRequest {
   stream?: AnswerStream;
   /** Per-request tools (e.g. the conversation's list_artifacts / get_artifact), added to the built-in ones. */
   extraTools?: AgentTool[];
+  /** The system prompt already holds the knowledge: tools stay optional (AGENT_MIN_TOOL_CALLS ignored), low reasoning effort. */
+  lowLatency?: boolean;
 }
 
 export interface ExecutedTool {

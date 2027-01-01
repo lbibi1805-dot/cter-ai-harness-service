@@ -293,4 +293,6 @@ export async function main(): Promise<void> {
   }
   if (retrieval) void indexVaultAndEnableRag({ vault, retrieval, ranking, ai, rerankTopN: config.rerank.topN });
   else void vault.repository.refresh().catch(() => undefined);
+  // Compile the skill prompts now (not awaited), so the first question does not wait for the vault files.
+  for (const skill of skills.values()) void skill.buildSystemPrompt().catch(() => undefined);
 }

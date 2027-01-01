@@ -1,3 +1,18 @@
+# Thay đổi: Covestro interview stream câu trả lời + chữ đầu tiên nhanh hơn (01/01/2027)
+
+> Trạng thái: **chưa commit, chưa deploy** · Plan: `planning/planning-31122026-covestro-interview-skill/` · Không env mới
+
+| # | Thay đổi | Ghi chú |
+|---|---|---|
+| 1 | `runSkill` / `PromptedAgentService` nhận `stream`; `/api/chat` có `skill` gửi `delta` + `progress` như agent thường | Trước đó nhánh skill không truyền `stream` nên client nhận cả câu một lần. Agent lỗi giữa chừng → `reset` rồi trả lời bằng đường thường |
+| 2 | `SkillHandler.lowLatency` → `AgentRunRequest.lowLatency`: không ép gọi tool (bỏ qua `AGENT_MIN_TOOL_CALLS`), gửi `OPENAI_REASONING_EFFORT` | Chỉ Covestro bật. Tool vẫn có sẵn; agent thường và quiz không đổi. Effort chỉ gửi ở đường OpenAI direct (Responses API) |
+| 3 | Context Covestro: đọc file song song, biên dịch sẵn lúc khởi động | Không cache prompt khi có lỗi đọc storage |
+| 4 | `done.timings` cho lượt skill (`ttftMs`, `totalMs`, token) + `ttft` trong log | Cloak hiện "TTFT · tổng" ở footer |
+
+Đo `gpt-6-astra`, context giả ~24k token, tool giả, 3 câu: chữ đầu tiên **3.7 / 1.2 / 1.0 s** (cách cũ 9.1 / 7.0 / 5.1 s); viết xong cả câu 11.6–17.7 s (cũ 16.5–21.2 s). Chưa đo trên Render với vault thật.
+
+Test mới: `chatSkillStream.test.ts`, `covestroInterview.handler.test.ts`, 1 test trong `openaiResponsesToolModel.adapter.test.ts`.
+
 # Thay đổi: Quiz trace `POST /api/quiz/answer?trace=1` (12/12/2026)
 
 > Trạng thái: **chưa commit** · Plan: `planning/planning-07122026-quiz-answer-agent/04-trace-view.md` · Không env mới

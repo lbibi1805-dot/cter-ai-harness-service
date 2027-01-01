@@ -3,7 +3,7 @@ import { FakeOpenAIResponsesServer } from '../../../../support/fakeOpenAIRespons
 import { AgentToolName, ModelTurnKind } from '../../../../../src/modules/agent/domain';
 import { createOpenAIToolModelFactory, type ToolCallingModel } from '../../../../../src/modules/agent';
 import { AgentFallbackReason } from '../../../../../src/modules/agent/domain';
-import { AIProvider } from '../../../../../src/modules/ai';
+import { AIProvider, OpenAIReasoningEffort } from '../../../../../src/modules/ai';
 
 const TOOLS = [{ name: AgentToolName.SEARCH_VAULT, description: 'search', parameters: { type: 'object', properties: { query: { type: 'string' } } } }];
 const CONTENT = { textContent: 'What is a mutex?', imageBuffers: [{ data: Buffer.from('png'), mimeType: 'image/png' }] };
@@ -73,6 +73,18 @@ describe('OpenAIResponsesToolModel (real SDK against a fake Responses server)', 
     server.responder = () => ({ text: 'final' });
     await session.next([{ callId: 'call_1', output: 'x' }], { allowTools: false, requireTool: true });
     expect(server.requests[1].tool_choice).toBe('none');
+  });
+
+  it('sends the configured reasoning effort on lowLatency turns only', async () => {
+    server.responder = () => ({ text: 'ok' });
+    const tuned = createOpenAIToolModelFactory({ apiKey: 'test', timeoutMs: 5000, baseURL: server.baseURL, reasoningEffort: OpenAIReasoningEffort.LOW });
+    const resolution = await tuned(AIProvider.OPENAI, 'gpt-6-astra');
+    if (!resolution.supported) throw new Error('unsupported');
+    const session = resolution.model.startSession('s', CONTENT, TOOLS);
+    await session.next([], { allowTools: true, lowLatency: true });
+    await session.next([], { allowTools: true });
+    expect(server.requests[0]).toMatchObject({ reasoning: { effort: 'low' } });
+    expect(server.requests[1]).not.toHaveProperty('reasoning');
   });
 
   it('retries transient HTTP errors (SDK retries are disabled)', async () => {

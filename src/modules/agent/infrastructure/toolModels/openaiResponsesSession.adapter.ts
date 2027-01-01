@@ -2,6 +2,7 @@ import type OpenAI from 'openai';
 import type { ResponseInputItem, ResponseOutputItem } from 'openai/resources/responses/responses';
 import { retryTransient, withTimeout } from '../../../../shared/resilience';
 import { toResponsesHistory, toResponsesUserMessage } from '../../../ai';
+import { isOpenAIReasoningModel } from '../../../ai/infrastructure/helpers/openaiTuning.helper';
 import type { TextDeltaListener } from '../../../ai/domain/interfaces/aiProvider.port';
 import { AGENT_TRANSPORT_ATTEMPTS, ModelTurnKind, type AgentToolDefinition, type ModelTurn, type ToolCallingSession, type ToolOutput, type TurnOptions } from '../../domain';
 import { PromptContent } from '../../../ai/domain/interfaces/promptContent.interface';
@@ -43,6 +44,9 @@ export class OpenAIResponsesSession implements ToolCallingSession {
     const request = {
       model: this.model, input: this.input, tools: this.tools, tool_choice: toolChoiceFor(options),
       ...(this.options.maxOutputTokens ? { max_output_tokens: this.options.maxOutputTokens } : {}),
+      ...(options.lowLatency && this.options.reasoningEffort && isOpenAIReasoningModel(this.model)
+        ? { reasoning: { effort: this.options.reasoningEffort } }
+        : {}),
     };
     if (onDelta) return this.streamTurn(request, options, onDelta);
 

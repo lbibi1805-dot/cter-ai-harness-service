@@ -90,6 +90,8 @@ export interface ChatStatus {
 /** A skill handler: builds the system prompt for PromptedAgentService. */
 export interface SkillHandler {
   buildSystemPrompt: () => Promise<string>;
+  /** The prompt already holds the knowledge: answer without a forced tool call, at the configured low effort. */
+  lowLatency?: boolean;
 }
 
 export interface ChatServiceOptions {

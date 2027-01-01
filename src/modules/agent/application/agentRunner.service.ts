@@ -53,6 +53,7 @@ export class AgentRunner {
     const definitions = [...tools.values()].map(({ name, description, parameters }) => ({ name, description, parameters }));
     const session = request.model.startSession(request.systemPrompt, request.content, definitions);
     const progress: RunProgress = { steps: [], sourcesRead: [], contexts: [] };
+    const minToolCalls = request.lowLatency ? 0 : this.budget.minToolCalls;
     let usage = ZERO_USAGE;
     let modelCalls = 0;
     let pendingOutputs: ToolOutput[] = [];
@@ -74,7 +75,8 @@ export class AgentRunner {
       request.stream?.progress?.({ stage: ProgressStage.ANSWERING });
       const turn = await session.next(pendingOutputs, {
         allowTools: exhausted === null,
-        requireTool: exhausted === null && looked < this.budget.minToolCalls,
+        requireTool: exhausted === null && looked < minToolCalls,
+        ...(request.lowLatency ? { lowLatency: true } : {}),
       }, onDelta);
       modelCalls++;
       usage = addUsage(usage, turn.usage);

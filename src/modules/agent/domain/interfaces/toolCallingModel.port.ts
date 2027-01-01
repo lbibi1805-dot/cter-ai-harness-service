@@ -25,6 +25,8 @@ export type ModelTurn =
 export interface TurnOptions {
   allowTools: boolean;
   requireTool?: boolean;
+  /** Send the configured reasoning effort (OPENAI_REASONING_EFFORT) instead of the model's slower default. */
+  lowLatency?: boolean;
 }
 
 /** One conversation with the model; it keeps the transcript between turns. */

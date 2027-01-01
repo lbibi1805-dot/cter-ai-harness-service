@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { logger } from '../../../shared/logging/logger';
+import { attempt } from '../../../shared/resilience/attempt';
 import type { VaultDocumentSource } from '../../agent/infrastructure/tools/readDocument.tool';
 import type { SkillHandler } from '../../chat/application/interfaces/chat.interface';
 
@@ -73,27 +74,21 @@ export function createCovestroInterviewHandler(deps: CovestroInterviewHandlerDep
       template = 'You are an interview preparation coach for the Covestro ACF interview.\n\n{{context}}';
     }
 
-    const sections: string[] = [];
-    let loaded = 0;
-    let missing = 0;
     const source = deps.vaultPath ? 'filesystem' : 'vault';
-    for (const filePath of ALL_CONTEXT_FILES) {
-      try {
-        const content = deps.vaultPath
-          ? readLocalFile(path.join(deps.vaultPath, filePath))
-          : await deps.vaultDocuments.readDocument(filePath);
-        if (content) {
-          sections.push(`<!-- ${filePath} -->\n${content.trim()}`);
-          loaded++;
-        } else {
-          sections.push(`<!-- ${filePath}: not available -->`);
-          missing++;
-        }
-      } catch {
-        sections.push(`<!-- ${filePath}: read error -->`);
-        missing++;
-      }
-    }
+    // Read together (Promise.all keeps the file order): one by one costs seconds on the first question.
+    const files = await Promise.all(ALL_CONTEXT_FILES.map(async (filePath) => ({
+      filePath,
+      read: await attempt(async () => (deps.vaultPath
+        ? readLocalFile(path.join(deps.vaultPath, filePath))
+        : deps.vaultDocuments.readDocument(filePath))),
+    })));
+    const sections = files.map(({ filePath, read }) => {
+      if (!read.ok) return `<!-- ${filePath}: read error -->`;
+      return read.value ? `<!-- ${filePath} -->\n${read.value.trim()}` : `<!-- ${filePath}: not available -->`;
+    });
+    const loaded = files.filter(({ read }) => read.ok && read.value).length;
+    const missing = files.length - loaded;
+    const readFailed = files.some(({ read }) => !read.ok);
     logger.info(`[skill:covestro-interview] context compiled (${source}): ${loaded} files loaded, ${missing} unavailable`);
 
     let context = sections.join('\n\n---\n\n');
@@ -104,11 +99,15 @@ export function createCovestroInterviewHandler(deps: CovestroInterviewHandlerDep
         context = context.slice(0, maxChars);
       }
     }
-    cachedPrompt = template.replace(CONTEXT_PLACEHOLDER, context);
-    return cachedPrompt;
+    // Function replacement: `$&` / `$1` inside the documents must stay literal.
+    const prompt = template.replace(CONTEXT_PLACEHOLDER, () => context);
+    // A storage error is temporary: the next question reads the files again instead of keeping a prompt with holes.
+    if (!readFailed) cachedPrompt = prompt;
+    return prompt;
   }
 
   return {
+    lowLatency: true,
     async buildSystemPrompt(): Promise<string> {
       if (cachedPrompt) return cachedPrompt;
       if (building) return building;

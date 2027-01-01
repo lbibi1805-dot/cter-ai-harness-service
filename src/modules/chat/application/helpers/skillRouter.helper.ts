@@ -2,6 +2,7 @@ import { logger } from '../../../../shared/logging/logger';
 import { AnswerMode, type AnswerResult } from '../../../agent/domain';
 import type { PromptedAgentService } from '../../../agent/application/promptedAgent.service';
 import type { AIProvider } from '../../../ai/domain/enums/ai.enums';
+import type { AnswerStream } from '../../../ai/application/interfaces/aiInvocation.interface';
 import type { PromptContent } from '../../../ai/domain/interfaces/promptContent.interface';
 import type { SkillHandler } from '../interfaces/chat.interface';
 
@@ -13,6 +14,8 @@ export interface SkillRouterInput {
   label: string;
   prompted: PromptedAgentService;
   skills: Map<string, SkillHandler>;
+  /** Chat API only: the answer text chunk by chunk (Canvas replies are posted whole). */
+  stream?: AnswerStream;
 }
 
 /**
@@ -36,6 +39,8 @@ export async function runSkill(input: SkillRouterInput): Promise<AnswerResult | 
     systemPrompt,
     content: input.content,
     label: `${input.label}:skill:${input.skill}`,
+    ...(input.stream ? { stream: input.stream } : {}),
+    ...(handler.lowLatency ? { lowLatency: true } : {}),
   });
   if (!outcome.ok) {
     logger.warn(`[skill] ${input.label} skill "${input.skill}" agent failed: ${outcome.reason}`);
