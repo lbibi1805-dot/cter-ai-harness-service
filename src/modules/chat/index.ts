@@ -26,6 +26,8 @@ export function createChatModule(config: ChatModuleConfig, deps: ChatModuleDeps)
     ...(deps.essay ? { essay: deps.essay } : {}),
     ...(deps.essay && deps.essayAux ? { essayAux: deps.essayAux } : {}),
     ...(deps.datasets ? { datasets: deps.datasets, datasetMaxBytes: deps.datasetMaxBytes } : {}),
+    ...(deps.prompted ? { prompted: deps.prompted } : {}),
+    ...(deps.skills ? { skills: deps.skills } : {}),
   });
   const limits = config.limits ?? DEFAULT_CHAT_LIMITS;
   const uploads = deps.storage

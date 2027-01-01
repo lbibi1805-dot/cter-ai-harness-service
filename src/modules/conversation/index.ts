@@ -11,6 +11,8 @@ export function createConversationPoller(deps: ConversationModuleDeps): Conversa
     ...(deps.deadlineMs !== undefined ? { deadlineMs: deps.deadlineMs } : {}),
     ...(deps.turns ? { turns: deps.turns } : {}),
     ...(deps.datasets ? { datasets: deps.datasets } : {}),
+    ...(deps.prompted ? { prompted: deps.prompted } : {}),
+    ...(deps.skills ? { skills: deps.skills } : {}),
     ...deps.overrides,
   });
 }

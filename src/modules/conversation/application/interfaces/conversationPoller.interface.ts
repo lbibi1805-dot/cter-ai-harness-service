@@ -4,6 +4,8 @@ import type { ChatTurns } from '../../../chat';
 import type { DatasetTurns } from '../../../dataset';
 import type { ConversationMessage } from '../../domain/interfaces/conversationMessage.interface';
 import { PendingConversationRequest } from '../../domain/interfaces/pendingRequests.interface';
+import type { PromptedAgentService } from '../../../agent/application/promptedAgent.service';
+import type { SkillHandler } from '../../../chat/application/interfaces/chat.interface';
 
 export interface ConversationPollerDeps {
   createClient: (account: CanvasAccountConfig) => ConversationGateway;
@@ -14,6 +16,10 @@ export interface ConversationPollerDeps {
   turns?: ChatTurns;
   /** DATASET_ENABLED (planning-29112026-tabular-ingest-eda): table attachments → datasets; absent = `[attachment: …]` notes, as before. */
   datasets?: DatasetTurns;
+  /** PromptedAgentService for skill routing (planning-31122026-covestro-interview-skill). */
+  prompted?: PromptedAgentService;
+  /** Registered skill handlers. */
+  skills?: Map<string, SkillHandler>;
 }
 
 export interface CachedSettings {

@@ -12,6 +12,7 @@ import { tokenUsage } from './helpers/chatTokens.helper';
 import { datasetAttachments } from './helpers/chatAttachments.helper';
 import { ChatServiceOptions, ChatStatus, ChatQuestion, ChatAnswer } from './interfaces/chat.interface';
 import { DATASET_INSPECT_MODEL, type PreparedDatasetTurn } from '../../dataset';
+import { runSkill } from './helpers/skillRouter.helper';
 
 /**
  * Direct chat for clients that talk to the backend over HTTP instead of a
@@ -59,6 +60,23 @@ export class ChatService {
 
     const label = `chat-api-${Date.now()}-${++this.sequence}`;
     const started = Date.now();
+
+    // Skill routing (planning-31122026-covestro-interview-skill): short-circuit to PromptedAgentService.
+    if (question.skill && this.options.prompted && this.options.skills) {
+      const skillAnswer = await runSkill({
+        skill: question.skill, provider, model, content: question.content, label,
+        prompted: this.options.prompted, skills: this.options.skills,
+      });
+      if (skillAnswer) {
+        const durationMs = Date.now() - started;
+        const result = { ...skillAnswer, text: fencePlantUmlBlocks(stripTrailingReferences(skillAnswer.text)) };
+        const sources = buildAnswerSources(result);
+        logger.info(`[chat-api] ${label} skill:${question.skill} answered with ${provider}/${result.model} in ${durationMs}ms`);
+        return { question, model, answer: result, durationMs, sources };
+      }
+      logger.info(`[chat-api] ${label} skill:${question.skill} not handled — falling through to normal path`);
+    }
+
     // Essay Mode is decided before the turn opens: its aux session then serves the artifact resolver AND the
     // essay analysis, so an essay costs at most one aux call before writing.
     const essayOptions = this.essayOptionsFor(question);

@@ -27,6 +27,7 @@ import type { ChartRef, DatasetTurnInput, PreparedDatasetTurn } from '../../data
 import { ConversationMessage } from '../domain/interfaces/conversationMessage.interface';
 import { CachedSettings, ConversationPollerDeps, RequestTask } from './interfaces/conversationPoller.interface';
 import { ProcessingStatus } from '../../../shared/state/enums/processingRecord.enums';
+import { runSkill } from '../../chat/application/helpers/skillRouter.helper';
 
 /**
  * Extension chat: polls the active Canvas conversation for [CFH:REQUEST]
@@ -155,6 +156,26 @@ export class ConversationPoller implements PollJob {
     const { content, datasetIds } = await this.buildContent(request.message, question, task.client, datasetKey);
     const datasets = await this.prepareDatasets(task, { datasetIds, question, conversationKey: datasetKey, task: command?.task ?? parseDatasetTask(request.task), modelStyle: command?.modelStyle });
     const started = this.now();
+
+    // Skill routing (planning-31122026-covestro-interview-skill): short-circuit to PromptedAgentService.
+    if (request.skill && this.deps.prompted && this.deps.skills) {
+      const skillAnswer = await runSkill({
+        skill: request.skill, provider, model, content, label: key,
+        prompted: this.deps.prompted, skills: this.deps.skills,
+      });
+      if (skillAnswer) {
+        const reply = buildReply({
+          requestId: request.message.id, status: ConversationReplyStatus.DONE,
+          provider, model: skillAnswer.model, content: skillAnswer.text, mode: skillAnswer.mode,
+        });
+        await task.client.addReply(task.conversationId, reply);
+        this.record(key, task.account, ProcessingStatus.DONE, 0);
+        logger.info(`[conv] ${key} skill:${request.skill} answered with ${provider}/${skillAnswer.model}`);
+        return;
+      }
+      logger.info(`[conv] ${key} skill:${request.skill} not handled — falling through to normal path`);
+    }
+
     // Context engineering v2 on Canvas (08): the same server-side memory as /api/chat; entry stays the Canvas poll.
     const turn = await this.beginTurn(task, content);
     const direct = turn?.directAnswer ?? datasets?.directAnswer;

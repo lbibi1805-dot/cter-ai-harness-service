@@ -21,4 +21,6 @@ export enum ProtocolHeader {
   STATUS = 'status',
   /** `inspect | eda | model` (planning-29112026-tabular-ingest-eda 04 §2); old harnesses ignore it. */
   TASK = 'task',
+  /** `covestro-interview` etc. (planning-31122026-covestro-interview-skill); old harnesses ignore it. */
+  SKILL = 'skill',
 }

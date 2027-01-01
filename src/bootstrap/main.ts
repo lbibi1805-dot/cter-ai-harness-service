@@ -18,6 +18,7 @@ import { createRoutingModule } from '../modules/routing';
 import { createCaptureModule, type CaptureService } from '../modules/capture';
 import { QUIZ_AUTO_HYDRATE_WAIT_MS, createQuizModule } from '../modules/quiz';
 import { DEFAULT_DATASET_LIMITS, createDatasetModule } from '../modules/dataset';
+import { createSkillsMap } from '../modules/skills';
 import { readDatasetConfig } from './config/readers/datasetConfig.reader';
 import { readDevicePushConfig } from './config/readers/devicePushConfig.reader';
 import { createDevicePushModule } from '../modules/device-push';
@@ -81,6 +82,13 @@ export async function main(): Promise<void> {
     },
   );
 
+  // planning-31122026-covestro-interview-skill: skill handlers (covestro-interview) using the prompted agent.
+  const skills = createSkillsMap({
+    vaultDocuments: vault.service,
+    interviewVaultPath: process.env.INTERVIEW_COVESTRO_VAULT_PATH?.trim() || undefined,
+    interviewContextMaxTokens: Number(process.env.INTERVIEW_CONTEXT_MAX_TOKENS) || undefined,
+  });
+
   // 12/11 plan 08: every text answer (chat, Canvas replies, file Q&A) answers ALL questions of the prompt, long enough —
   // answer plan, sections, auto-continue, coverage fix. ANSWER_COMPLETENESS_ENABLED=false passes requests through.
   const skillBody = config.prompts.registry ? (id: string) => config.prompts.registry!.skill(id)?.body ?? null : null;
@@ -124,6 +132,7 @@ export async function main(): Promise<void> {
     { chatApiToken: config.http.chatApiToken, limits: config.chat },
     {
       answers: clientAnswers, catalog: ai.catalog, agentEnabled: agent.enabled, isProviderConfigured, turns: context?.turns, storage,
+      prompted: agent.prompted, skills,
       ...(config.prompts.registry ? { promptTrace: (p: string) => config.prompts.registry!.composition(p as PromptPath) } : {}),
       ...(essay ? { essay } : {}),
       // Essay Mode: the router's one aux call also returns the essay analysis (note 15 step ①).
@@ -175,7 +184,7 @@ export async function main(): Promise<void> {
       jobs: [
         createFileQaJob(config.canvasFolders, { ...jobDeps, notifier }),
         // Context engineering on Canvas (context v2 — 08): entry stays the Canvas poll, the memory is the server's.
-        createConversationPoller({ ...jobDeps, answers: clientAnswers, ...(canvasTurns ? { turns: canvasTurns } : {}), ...(datasets.turns ? { datasets: datasets.turns } : {}) }),
+        createConversationPoller({ ...jobDeps, answers: clientAnswers, ...(canvasTurns ? { turns: canvasTurns } : {}), ...(datasets.turns ? { datasets: datasets.turns } : {}), prompted: agent.prompted, skills }),
       ],
       validateKeys: () => ai.configuredAdapters.validateKeys(),
       beforeTick: () => {

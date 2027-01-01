@@ -26,6 +26,8 @@ export interface ParsedConversationRequest {
   mode: AnswerMode;
   /** Raw `task:` header (dataset task); interpreted by the dataset module. */
   task?: string;
+  /** Raw `skill:` header (interview/skill mode); interpreted by the chat module. */
+  skill?: string;
 }
 
 export interface ConversationReply {

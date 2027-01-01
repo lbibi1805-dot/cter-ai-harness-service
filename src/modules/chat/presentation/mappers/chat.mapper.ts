@@ -56,6 +56,7 @@ export function toChatQuestion(body: unknown, limits: ChatLimits = DEFAULT_CHAT_
     ...(datasetTask ? { datasetTask } : {}),
     ...(datasetCommand?.modelStyle ? { modelStyle: datasetCommand.modelStyle } : {}),
     ...replyContext,
+    ...(optionalString(raw.skill) ? { skill: optionalString(raw.skill)! } : {}),
   };
 }
 

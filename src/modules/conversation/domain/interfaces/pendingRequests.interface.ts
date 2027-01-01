@@ -11,6 +11,8 @@ export interface PendingConversationRequest {
   mode: AnswerMode;
   /** Raw `task:` header (`inspect | eda | model`). */
   task?: string;
+  /** Raw `skill:` header (`covestro-interview`). */
+  skill?: string;
 }
 
 export interface ConversationSettings {

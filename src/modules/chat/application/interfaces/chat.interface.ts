@@ -2,6 +2,7 @@ import type { AuxResolver } from '../../../context/domain/interfaces/artifactRes
 import type { EssayAnalysisSource, EssayAnswer, EssayDetails, EssayRequest, EssayRequestOptions } from '../../../essay';
 import type { ChatTurnRecord, ChatTurns } from './chatTurns.interface';
 import type { AnswerMode, AnswerResult } from '../../../agent/domain';
+import type { PromptedAgentService } from '../../../agent/application/promptedAgent.service';
 import { type AIProvider, type PerProvider, type PromptContent } from '../../../ai';
 import type { ContextMode } from '../../../conversation-store';
 import type { ChartRef, DatasetSummary, DatasetTask, DatasetTurns, ModelStyle } from '../../../dataset';
@@ -31,6 +32,8 @@ export interface ChatQuestion {
   datasetTask?: DatasetTask;
   /** `/model oltp|star`. */
   modelStyle?: ModelStyle;
+  /** Interview/skill mode (planning-31122026-covestro-interview-skill); routes to PromptedAgentService with a custom prompt. */
+  skill?: string;
 }
 
 /** One document the answer drew on, shown collapsed under the bubble ("📚 N nguồn"). */
@@ -84,6 +87,11 @@ export interface ChatStatus {
   datasets?: { enabled: boolean; maxBytes: number; maxPerRequest: number };
 }
 
+/** A skill handler: builds the system prompt for PromptedAgentService. */
+export interface SkillHandler {
+  buildSystemPrompt: () => Promise<string>;
+}
+
 export interface ChatServiceOptions {
   /** False when CHAT_API_TOKEN is unset: the API fails closed. */
   enabled: boolean;
@@ -103,6 +111,10 @@ export interface ChatServiceOptions {
   datasets?: DatasetTurns;
   /** DATASET_MAX_BYTES, reported by `GET /api/chat/status`. */
   datasetMaxBytes?: number;
+  /** PromptedAgentService for skill routing (planning-31122026-covestro-interview-skill). */
+  prompted?: PromptedAgentService;
+  /** Registered skill handlers keyed by skill name (e.g. "covestro-interview"). */
+  skills?: Map<string, SkillHandler>;
 }
 
 /** Artifact resolver + essay analysis from one aux call (routing's AuxRouterSession). */

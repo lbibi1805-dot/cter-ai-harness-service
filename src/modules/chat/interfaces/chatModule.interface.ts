@@ -1,9 +1,10 @@
 import type { PromptTrace } from '../presentation/interfaces/promptTrace.interface';
 import type { Router } from '../../../shared/http/router';
 import type { Answerer } from '../../agent/domain';
+import type { PromptedAgentService } from '../../agent/application/promptedAgent.service';
 import type { AIProvider, ModelCatalog } from '../../ai';
 import type { ChatTurns } from '../application/interfaces/chatTurns.interface';
-import type { EssayAuxInput, EssayAuxSession, EssayWriter } from '../application/interfaces/chat.interface';
+import type { EssayAuxInput, EssayAuxSession, EssayWriter, SkillHandler } from '../application/interfaces/chat.interface';
 import type { ChatLimits } from '../presentation/interfaces/chatLimits.interface';
 import type { ObjectStorage } from '../../../shared/storage';
 import type { StagedImageService } from '../application/stagedImages.service';
@@ -39,6 +40,10 @@ export interface ChatModuleDeps {
   datasets?: DatasetTurns;
   /** DATASET_MAX_BYTES for `/api/chat/status`. */
   datasetMaxBytes?: number;
+  /** PromptedAgentService for skill routing (planning-31122026-covestro-interview-skill). */
+  prompted?: PromptedAgentService;
+  /** Registered skill handlers. */
+  skills?: Map<string, SkillHandler>;
 }
 
 export interface ChatModule {
